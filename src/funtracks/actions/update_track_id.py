@@ -17,9 +17,11 @@ class UpdateTrackIDs(BasicAction):
 
     The two updates have different scopes:
     - Tracklet ID: Updated for the linear track segment starting at start_node,
-      following successors until a division is encountered or the track ends.
-    - Lineage ID: Updated for the entire weakly connected component containing
-      start_node, including all downstream branches after divisions.
+      following successors until a tracklet boundary (a division or a merge) is
+      encountered or the track ends.
+    - Lineage ID: Updated for all nodes downstream of start_node, including all
+      branches after divisions. This misses upstream branches of a merge, so
+      user actions change lineage ids with :class:`UpdateLineageIDs` instead.
 
     Args:
         tracks: The tracks to update
@@ -65,6 +67,45 @@ class UpdateTrackIDs(BasicAction):
         Delegates to TrackAnnotator via notify_annotators(), which performs the
         actual track ID walking and updates.
         """
+        self.tracks.notify_annotators(self)
+
+
+class UpdateLineageIDs(BasicAction):
+    """Set the lineage id of an explicit set of nodes.
+
+    Used when lineages join or split: the affected nodes are a whole (part of a)
+    weakly connected component, which with merges can extend upstream of any single
+    start node, so they are passed explicitly instead of found by traversal.
+
+    Args:
+        tracks: The tracks to update.
+        nodes: The nodes to relabel.
+        lineage_ids: The new lineage id, either one id for all nodes or one per node.
+    """
+
+    def __init__(
+        self,
+        tracks: Tracks,
+        nodes: list[Node],
+        lineage_ids: int | list[int],
+    ):
+        super().__init__(tracks)
+        self.tracks: Tracks  # Narrow type from base class
+        self.nodes = list(nodes)
+        if isinstance(lineage_ids, int):
+            lineage_ids = [lineage_ids] * len(self.nodes)
+        self.new_lineage_ids = list(lineage_ids)
+        self.old_lineage_ids = self.tracks.get_nodes_attr(
+            self.nodes, self.tracks.features.lineage_key
+        )
+        self._apply()
+
+    def inverse(self) -> BasicAction:
+        """Restore the previous lineage ids."""
+        return UpdateLineageIDs(self.tracks, self.nodes, list(self.old_lineage_ids))
+
+    def _apply(self) -> None:
+        """Delegate the write and the bookkeeping to TrackAnnotator."""
         self.tracks.notify_annotators(self)
 
 

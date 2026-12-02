@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import rustworkx as rx
 import tracksdata as td
 
-from funtracks.actions import AddNode, DeleteNode, UpdateTrackIDs
+from funtracks.actions import AddNode, DeleteNode, UpdateLineageIDs, UpdateTrackIDs
 from funtracks.features import LineageID, TrackletID
 
 from ._graph_annotator import GraphAnnotator
@@ -201,7 +201,8 @@ class TrackAnnotator(GraphAnnotator):
     def _assign_tracklet_ids(self) -> None:
         """Add a tracklet id attribute to each node of the solution tracks.
 
-        After removing division edges, each connected component will get a unique ID,
+        After removing the tracklet boundary edges (out of a division, into a merge),
+        each connected component will get a unique ID,
         and the relevant class attributes will be updated.
         """
         # Work on a plain copy of the underlying rustworkx graph and strip the
@@ -210,10 +211,15 @@ class TrackAnnotator(GraphAnnotator):
         # whereas rustworkx edge removal is in-memory. copy() preserves node indices,
         # so components map back through the original graph's id mapping.
         rx_copy = self.graph.rx_graph.copy()
-        for node in rx_copy.node_indices():
-            if rx_copy.out_degree(node) >= 2:
-                for _, daughter, _ in list(rx_copy.out_edges(node)):
-                    rx_copy.remove_edge(node, daughter)
+        # Tracklet boundaries: edges out of a division and edges into a merge. Collect
+        # them all before removing any, since removing changes the degrees.
+        boundary = {
+            (source, target)
+            for source, target in rx_copy.edge_list()
+            if rx_copy.out_degree(source) >= 2 or rx_copy.in_degree(target) >= 2
+        }
+        for source, target in boundary:
+            rx_copy.remove_edge(source, target)
 
         track_id = 1
         all_node_ids = []
@@ -240,7 +246,8 @@ class TrackAnnotator(GraphAnnotator):
     def update(self, action: BasicAction) -> None:
         """Update track-level features based on the action.
 
-        Handles incremental updates for UpdateTrackIDs, AddNode, and DeleteNode actions.
+        Handles incremental updates for UpdateTrackIDs, UpdateLineageIDs, AddNode, and
+        DeleteNode actions.
         Other actions are ignored.
 
         Args:
@@ -253,6 +260,8 @@ class TrackAnnotator(GraphAnnotator):
 
         if isinstance(action, UpdateTrackIDs):
             self._handle_update_track_ids(action)
+        elif isinstance(action, UpdateLineageIDs):
+            self._handle_update_lineage_ids(action)
         elif isinstance(action, AddNode):
             self._handle_add_node(action)
         elif isinstance(action, DeleteNode):
@@ -262,7 +271,8 @@ class TrackAnnotator(GraphAnnotator):
         """Handle UpdateTrackIDs action to update tracklet and/or lineage IDs.
 
         Traverses downstream from start_node, updating:
-        - Tracklet IDs: for the linear segment (until tracklet_id changes)
+        - Tracklet IDs: for the linear segment (until a division, a merge, or a
+          change in tracklet_id)
         - Lineage IDs: for all downstream nodes (continues through divisions)
 
         Args:
@@ -278,32 +288,32 @@ class TrackAnnotator(GraphAnnotator):
         )
         update_lineage = new_lineage_id is not None and self.lineage_key in self.features
 
-        # Single traversal from start_node following all successors
-        # - Tracklet: update while tracklet_id matches old_tracklet_id
-        # - Lineage: update all downstream nodes
+        # Tracklet: the linear chain from start_node, ending at a tracklet boundary
+        # (a division or a merge) or where the stored id stops matching.
         tracklet_nodes = []
+        if update_tracklet:
+            node = start_node
+            while self.tracks.get_track_id(node) == old_tracklet_id:
+                tracklet_nodes.append(node)
+                succs = self.graph.successors(node)
+                if len(succs) != 1 or self.graph.in_degree(succs[0]) != 1:
+                    break
+                node = succs[0]
+
+        # Lineage: every node downstream of start_node
         lineage_nodes = []
-        still_in_tracklet = True
-
-        curr_nodes = [start_node]
-        while curr_nodes:
-            next_nodes = []
-            for node in curr_nodes:
-                # Lineage updates all downstream nodes
-                if update_lineage:
-                    lineage_nodes.append(node)
-
-                # Tracklet only updates while ID matches old_tracklet_id
-                if still_in_tracklet and update_tracklet:
-                    if self.tracks.get_track_id(node) == old_tracklet_id:
-                        tracklet_nodes.append(node)
-                    else:
-                        still_in_tracklet = False
-
-                # Continue to all successors
-                next_nodes.extend(self.graph.successors(node))
-
-            curr_nodes = next_nodes
+        if update_lineage:
+            visited = {start_node}
+            curr_nodes = [start_node]
+            while curr_nodes:
+                lineage_nodes.extend(curr_nodes)
+                next_nodes = []
+                for node in curr_nodes:
+                    for succ in self.graph.successors(node):
+                        if succ not in visited:
+                            visited.add(succ)
+                            next_nodes.append(succ)
+                curr_nodes = next_nodes
 
         # Bulk-write all collected node attribute changes in one call each
         if update_tracklet and tracklet_nodes:
@@ -327,6 +337,22 @@ class TrackAnnotator(GraphAnnotator):
             self._update_lineage_bookkeeping(
                 lineage_nodes, old_lineage_id, new_lineage_id
             )
+
+    def _handle_update_lineage_ids(self, action: UpdateLineageIDs) -> None:
+        """Write the given lineage ids and move the nodes in the bookkeeping."""
+        if self.lineage_key not in self.features or not action.nodes:
+            return
+        self.graph.update_node_attrs(
+            attrs={self.lineage_key: action.new_lineage_ids}, node_ids=action.nodes
+        )
+        moves: dict[tuple[int | None, int], list[int]] = defaultdict(list)
+        for node, old_id, new_id in zip(
+            action.nodes, action.old_lineage_ids, action.new_lineage_ids, strict=True
+        ):
+            if old_id != new_id:
+                moves[(old_id, new_id)].append(node)
+        for (old_id, new_id), nodes in moves.items():
+            self._update_lineage_bookkeeping(nodes, old_id, new_id)
 
     def _add_to_tracklet_bookkeeping(self, nodes: list[int], tracklet_id: int) -> None:
         """Add nodes to tracklet bookkeeping.
@@ -357,10 +383,12 @@ class TrackAnnotator(GraphAnnotator):
                 stacklevel=2,
             )
             return
-        for node in nodes:
-            if node in self.tracklet_id_to_nodes[tracklet_id]:
-                self.tracklet_id_to_nodes[tracklet_id].remove(node)
-        if not self.tracklet_id_to_nodes[tracklet_id]:
+        to_remove = set(nodes)
+        remaining = [
+            n for n in self.tracklet_id_to_nodes[tracklet_id] if n not in to_remove
+        ]
+        self.tracklet_id_to_nodes[tracklet_id] = remaining
+        if not remaining:
             del self.tracklet_id_to_nodes[tracklet_id]
 
     def _add_to_lineage_bookkeeping(self, nodes: list[int], lineage_id: int) -> None:
@@ -372,9 +400,12 @@ class TrackAnnotator(GraphAnnotator):
         """
         if lineage_id not in self.lineage_id_to_nodes:
             self.lineage_id_to_nodes[lineage_id] = []
+        current = self.lineage_id_to_nodes[lineage_id]
+        present = set(current)
         for node in nodes:
-            if node not in self.lineage_id_to_nodes[lineage_id]:
-                self.lineage_id_to_nodes[lineage_id].append(node)
+            if node not in present:
+                present.add(node)
+                current.append(node)
         if lineage_id > self.max_lineage_id:
             self.max_lineage_id = lineage_id
 
@@ -392,10 +423,12 @@ class TrackAnnotator(GraphAnnotator):
                 stacklevel=2,
             )
             return
-        for node in nodes:
-            if node in self.lineage_id_to_nodes[lineage_id]:
-                self.lineage_id_to_nodes[lineage_id].remove(node)
-        if not self.lineage_id_to_nodes[lineage_id]:
+        to_remove = set(nodes)
+        remaining = [
+            n for n in self.lineage_id_to_nodes[lineage_id] if n not in to_remove
+        ]
+        self.lineage_id_to_nodes[lineage_id] = remaining
+        if not remaining:
             del self.lineage_id_to_nodes[lineage_id]
 
     def _update_tracklet_bookkeeping(

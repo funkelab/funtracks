@@ -7,7 +7,7 @@ def relabel_segmentation_with_track_id(
     segmentation: np.ndarray,
 ) -> np.ndarray:
     """Relabel a segmentation based on tracking results so that nodes in same
-    track share the same id. IDs do change at division.
+    track share the same id. IDs do change at divisions and merges.
 
     Args:
         solution_graph (td.graph.GraphView): Tracksdata graph with the solution to use
@@ -22,18 +22,27 @@ def relabel_segmentation_with_track_id(
     tracked_masks = np.zeros_like(segmentation)
     id_counter = 1
 
-    # Division nodes have out_degree > 1; their outgoing edges are cut so that
-    # each daughter cell starts a new tracklet
+    # Tracklet boundaries are cut: the out edges of a division (out degree > 1),
+    # so each daughter cell starts a new tracklet, and the in edges of a merge
+    # (in degree > 1), so the merged cell starts a new tracklet too
+    node_ids = solution_graph.node_ids()
     division_nodes = {
-        n for n in solution_graph.node_ids() if len(solution_graph.successors(n)) > 1
+        n
+        for n, d in zip(node_ids, solution_graph.out_degree(node_ids), strict=True)
+        if d > 1
+    }
+    merge_nodes = {
+        n
+        for n, d in zip(node_ids, solution_graph.in_degree(node_ids), strict=True)
+        if d > 1
     }
 
     visited: set = set()
-    for start_node in solution_graph.node_ids():
+    for start_node in node_ids:
         if start_node in visited:
             continue
 
-        # BFS to collect the connected tracklet, cutting at division out-edges
+        # BFS to collect the connected tracklet, cutting at the boundary edges
         component: set = set()
         queue = [start_node]
         while queue:
@@ -42,15 +51,13 @@ def relabel_segmentation_with_track_id(
                 continue
             visited.add(node)
             component.add(node)
-            # Traverse predecessors: only if the predecessor is not a division node
-            # (because a division node's out-edges are cut)
-            for pred in solution_graph.predecessors(node):
-                if pred not in visited and pred not in division_nodes:
-                    queue.append(pred)
-            # Traverse successors: only if the current node is not a division node
+            if node not in merge_nodes:
+                for pred in solution_graph.predecessors(node):
+                    if pred not in visited and pred not in division_nodes:
+                        queue.append(pred)
             if node not in division_nodes:
                 for succ in solution_graph.successors(node):
-                    if succ not in visited:
+                    if succ not in visited and succ not in merge_nodes:
                         queue.append(succ)
 
         for node in component:

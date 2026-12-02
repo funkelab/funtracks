@@ -65,22 +65,30 @@ def connection_pairs(tracks: Tracks, nodes: Iterable[Node]) -> list[tuple[Node, 
 
 
 def find_conflicts(
-    tracks: Tracks, pairs: list[tuple[Node, Node]], linear: bool
+    tracks: Tracks,
+    pairs: list[tuple[Node, Node]],
+    linear: bool,
+    merge: bool = False,
 ) -> list[tuple[Node, Node]]:
     """Collect the existing edges that prevent the chain from being created.
 
-    An edge conflicts if it is an incoming edge of one of the targets (a node can only
-    have one parent), or if it is an outgoing edge of one of the sources that would
-    push that source beyond a two-way division. In linear mode, every outgoing edge of
-    a source that leaves the chain conflicts, so that no divisions are left behind.
+    An incoming edge of one of the targets conflicts, since the new edge replaces it,
+    unless ``merge`` is set and keeping it as a merge stays within
+    ``tracks.max_parents``. An outgoing edge of one of the sources conflicts if it
+    would push that source beyond ``tracks.max_children``. In linear mode, every
+    outgoing edge of a source that leaves the chain conflicts, so that no divisions are
+    left behind.
     """
 
     conflicts: list[tuple[Node, Node]] = []
+    max_parents = tracks.max_parents
+    max_children = tracks.max_children
 
     for source, target in pairs:
-        conflicts.extend(
-            (pred, target) for pred in tracks.predecessors(target) if pred != source
-        )
+        others = [pred for pred in tracks.predecessors(target) if pred != source]
+        within_limit = max_parents is None or len(others) + 1 <= max_parents
+        if not (merge and within_limit):
+            conflicts.extend((pred, target) for pred in others)
 
     for source, target in pairs:
         kept = [
@@ -88,9 +96,8 @@ def find_conflicts(
             for succ in tracks.successors(source)
             if succ != target and (source, succ) not in conflicts
         ]
-        # in linear mode no sibling may survive, otherwise only a three-way division
-        # is a problem
-        if kept and (linear or len(kept) + 1 > 2):
+        over_limit = max_children is not None and len(kept) + 1 > max_children
+        if kept and (linear or over_limit):
             conflicts.extend((source, succ) for succ in kept)
 
     return list(dict.fromkeys(conflicts))

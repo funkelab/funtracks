@@ -127,11 +127,11 @@ class TestUserSetDivision:
     def test_wrong_number_of_nodes(self, get_tracks, ndim, with_seg):
         tracks = get_tracks(ndim=ndim, with_seg=with_seg, prefill_track_ids=True)
 
-        with pytest.raises(InvalidActionError, match="exactly 3 distinct nodes"):
+        with pytest.raises(InvalidActionError, match="at least 3 distinct nodes"):
             UserSetDivision(tracks, (1, 2))
-        with pytest.raises(InvalidActionError, match="exactly 3 distinct nodes"):
+        with pytest.raises(InvalidActionError, match="exceeds the limit of 2 children"):
             UserSetDivision(tracks, (1, 2, 3, 4))
-        with pytest.raises(InvalidActionError, match="exactly 3 distinct nodes"):
+        with pytest.raises(InvalidActionError, match="at least 3 distinct nodes"):
             UserSetDivision(tracks, (1, 2, 2))
 
     def test_no_unique_parent(self, get_tracks, ndim, with_seg):

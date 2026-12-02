@@ -7,7 +7,7 @@ from funtracks.exceptions import InvalidActionError
 from ..actions._base import ActionGroup
 from ..actions.add_delete_edge import AddEdge, DeleteEdge
 from ..actions.add_delete_node import DeleteNode
-from ..actions.update_track_id import UpdateTrackIDs
+from ._id_updates import rejoin_after_removal, split_lineages
 
 if TYPE_CHECKING:
     from funtracks.data_model import Tracks
@@ -40,31 +40,30 @@ class UserDeleteNode(ActionGroup):
         if not self.tracks.graph_solution.has_node(node):
             raise InvalidActionError(f"Node {node} not in solution, can't remove")
 
-        # delete adjacent edges
-        for pred in self.tracks.predecessors(node):
-            siblings = self.tracks.successors(pred)
-            # if you are deleting the first node after a division, relabel
-            # the track id of the other child to match the parent
-            if len(siblings) == 2:
-                siblings.remove(node)
-                sib = siblings[0]
-                # sibling gets parent's track id (lineage stays the same)
-                new_track_id = self.tracks.get_track_id(pred)
-                self.actions.append(UpdateTrackIDs(tracks, sib, new_track_id))
-            self.actions.append(DeleteEdge(tracks, (pred, node)))
-        for succ in self.tracks.successors(node):
-            self.actions.append(DeleteEdge(tracks, (node, succ)))
-
-        # connect child and parent in track, if applicable
+        parents = self.tracks.predecessors(node)
+        children = self.tracks.successors(node)
+        # The neighbors in the node's own tracklet, to reconnect with a skip edge
+        track_pred, track_succ = None, None
         track_id = self.tracks.get_track_id(node)
         if track_id is not None:
             time = self.tracks.get_time(node)
-            predecessor, successor = self.tracks.get_track_neighbors(track_id, time)
-            if predecessor is not None and successor is not None:
-                self.actions.append(AddEdge(tracks, (predecessor, successor)))
+            track_pred, track_succ = self.tracks.get_track_neighbors(track_id, time)
 
-        # delete node
+        # delete adjacent edges and the node itself
+        for pred in parents:
+            self.actions.append(DeleteEdge(tracks, (pred, node)))
+        for succ in children:
+            self.actions.append(DeleteEdge(tracks, (node, succ)))
+        # connect child and parent in track, if applicable
+        if track_pred is not None and track_succ is not None:
+            self.actions.append(AddEdge(tracks, (track_pred, track_succ)))
         self.actions.append(DeleteNode(tracks, node))
+
+        # A parent left with one child, or a child left with one parent, may now
+        # continue a neighboring tracklet
+        rejoin_after_removal(self.tracks, parents, children, self.actions)
+        # The neighbors may have fallen apart into several lineages
+        split_lineages(self.tracks, [*parents, *children], self.actions)
 
         if _top_level:
             self.tracks.action_history.add_new_action(self)

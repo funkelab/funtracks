@@ -53,6 +53,12 @@ Attrs: TypeAlias = dict[str, list[AttrValue]]
 
 logger = logging.getLogger(__name__)
 
+# Graph metadata keys holding the topology limits, see Tracks.max_parents/max_children
+MAX_PARENTS_KEY = "funtracks_max_parents"
+MAX_CHILDREN_KEY = "funtracks_max_children"
+DEFAULT_MAX_PARENTS = 1
+DEFAULT_MAX_CHILDREN = 2
+
 
 class Tracks:
     """A set of tracks consisting of a graph and an optional segmentation.
@@ -249,6 +255,74 @@ class Tracks:
         # key and a registered TrackAnnotator, with tracklet_id/lineage_id registered
         # and computed. A provided FeatureDict that omitted them is completed here.
         self._ensure_track_features()
+
+        # 5. Raise the topology limits to what the data already contains, so that a
+        # graph with merges or N-way divisions loads without errors or data loss.
+        self._raise_limits_to_observed_degrees()
+
+    @property
+    def max_parents(self) -> int | None:
+        """Maximum number of parents (incoming edges) per node, or None for no limit.
+
+        1 (the default) forbids merges. Backed by ``graph_full.metadata``, so it is
+        saved with the data. Lowering it below what the graph already contains is
+        allowed: it only blocks new violations, nothing is removed.
+        """
+        return self.graph_full.metadata.get(MAX_PARENTS_KEY, DEFAULT_MAX_PARENTS)
+
+    @max_parents.setter
+    def max_parents(self, value: int | None) -> None:
+        self.graph_full.metadata[MAX_PARENTS_KEY] = self._validate_limit(value, 1)
+
+    @property
+    def max_children(self) -> int | None:
+        """Maximum number of children (outgoing edges) per node, or None for no limit.
+
+        2 (the default) allows two-way divisions only. Backed by
+        ``graph_full.metadata``, so it is saved with the data. Lowering it below what
+        the graph already contains is allowed: it only blocks new violations.
+        """
+        return self.graph_full.metadata.get(MAX_CHILDREN_KEY, DEFAULT_MAX_CHILDREN)
+
+    @max_children.setter
+    def max_children(self, value: int | None) -> None:
+        self.graph_full.metadata[MAX_CHILDREN_KEY] = self._validate_limit(value, 2)
+
+    @staticmethod
+    def _validate_limit(value: int | None, minimum: int) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or int(value) != value or value < minimum:
+            raise ValueError(
+                f"Limit must be None or an integer >= {minimum}, got {value}"
+            )
+        return int(value)
+
+    def _raise_limits_to_observed_degrees(self) -> None:
+        """Raise max_parents/max_children to the max in/out degree of the solution."""
+        if self.graph_solution.num_nodes() == 0:
+            return
+        for name, degrees in (
+            ("max_parents", self.graph_solution.in_degree()),
+            ("max_children", self.graph_solution.out_degree()),
+        ):
+            limit = getattr(self, name)
+            observed = max(degrees, default=0)
+            if limit is not None and observed > limit:
+                logger.info(
+                    "Raising %s from %s to %s to match the loaded graph.",
+                    name,
+                    limit,
+                    observed,
+                )
+                setattr(self, name, observed)
+
+    def has_merges(self) -> bool:
+        """Whether any node in the solution has more than one parent.
+
+        O(number of nodes): call on demand, not after every edit.
+        """
+        return max(self.graph_solution.in_degree(), default=0) >= 2
 
     @property
     def scale(self) -> list[float] | None:
