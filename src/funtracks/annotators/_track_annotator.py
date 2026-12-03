@@ -383,12 +383,10 @@ class TrackAnnotator(GraphAnnotator):
                 stacklevel=2,
             )
             return
-        to_remove = set(nodes)
-        remaining = [
-            n for n in self.tracklet_id_to_nodes[tracklet_id] if n not in to_remove
-        ]
-        self.tracklet_id_to_nodes[tracklet_id] = remaining
-        if not remaining:
+        for node in nodes:
+            if node in self.tracklet_id_to_nodes[tracklet_id]:
+                self.tracklet_id_to_nodes[tracklet_id].remove(node)
+        if not self.tracklet_id_to_nodes[tracklet_id]:
             del self.tracklet_id_to_nodes[tracklet_id]
 
     def _add_to_lineage_bookkeeping(self, nodes: list[int], lineage_id: int) -> None:

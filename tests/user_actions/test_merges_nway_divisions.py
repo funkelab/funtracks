@@ -9,7 +9,7 @@ from collections import defaultdict
 import pytest
 import tracksdata as td
 
-from funtracks.actions import AddEdge
+from funtracks.actions import AddEdge, UpdateTrackIDs
 from funtracks.data_model import Tracks
 from funtracks.exceptions import InvalidActionError
 from funtracks.import_export import export_to_csv, import_from_geff, write_to_geff
@@ -280,7 +280,9 @@ class TestMerge:
         UserAddEdge(tracks, (new, 5), merge=True)
         attrs = {"t": 3, "track_id": tracks.get_track_id(5), "pos": [0.0, 0.0]}
         node = tracks.get_next_node_id()
-        with pytest.raises(InvalidActionError, match="downstream merge") as err:
+        with pytest.raises(
+            InvalidActionError, match="downstream division or merge"
+        ) as err:
             UserAddNode(tracks, node, dict(attrs))
         assert err.value.forceable
 
@@ -294,7 +296,7 @@ class TestMerge:
         UserAddEdge(tracks, (new, 5), merge=True)
         # new's only child is the merge node 5, outside new's tracklet
         attrs = {"t": 5, "track_id": tracks.get_track_id(new), "pos": [0.0, 0.0]}
-        with pytest.raises(InvalidActionError, match="upstream merge"):
+        with pytest.raises(InvalidActionError, match="upstream division or merge"):
             UserAddNode(tracks, tracks.get_next_node_id(), attrs)
 
     def test_connect_nodes_merge_choice(self, tracks):
@@ -417,3 +419,9 @@ class TestPersistence:
         UserAddEdge(tracks, (1, 6))
         export_to_csv(tracks, tmp_path / "tracks.csv")
         assert (tmp_path / "tracks.csv").exists()
+
+
+def test_update_track_ids_lineage_arg_deprecated(get_tracks):
+    tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
+    with pytest.warns(DeprecationWarning, match="UpdateLineageIDs"):
+        UpdateTrackIDs(tracks, 6, lineage_id=tracks.get_next_lineage_id())

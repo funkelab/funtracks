@@ -54,13 +54,11 @@ def add_edge(tracks: Tracks, edge: tuple[Node, Node], actions: list[BasicAction]
         actions.append(UpdateTrackIDs(tracks, target, tracks.get_track_id(source)))
 
     # The target's lineage joins the source's.
-    lineage_key = tracks.features.lineage_key
-    if lineage_key in tracks.features:
-        source_lineage = tracks.get_lineage_id(source)
-        target_lineage = tracks.get_lineage_id(target)
-        if source_lineage != target_lineage:
-            nodes = tracks.track_annotator.lineage_id_to_nodes.get(target_lineage, [])
-            actions.append(UpdateLineageIDs(tracks, list(nodes), source_lineage))
+    source_lineage = tracks.get_lineage_id(source)
+    target_lineage = tracks.get_lineage_id(target)
+    if source_lineage != target_lineage:
+        nodes = tracks.track_annotator.lineage_id_to_nodes.get(target_lineage, [])
+        actions.append(UpdateLineageIDs(tracks, list(nodes), source_lineage))
 
 
 def delete_edge(
@@ -98,7 +96,6 @@ def rejoin_after_removal(
     """
 
     graph = tracks.graph_solution
-    rejoined: set[tuple[Node, Node]] = set()
     candidates = []
     for source in sources:
         children = tracks.successors(source)
@@ -109,14 +106,12 @@ def rejoin_after_removal(
         if len(parents) == 1:
             candidates.append((parents[0], target))
     for parent, child in candidates:
-        if (parent, child) in rejoined:
-            continue
         if graph.out_degree(parent) != 1 or graph.in_degree(child) != 1:
             continue
+        # also skips a pair listed twice: its ids match after the first update
         parent_id = tracks.get_track_id(parent)
         if tracks.get_track_id(child) != parent_id:
             actions.append(UpdateTrackIDs(tracks, child, parent_id))
-        rejoined.add((parent, child))
 
 
 def split_lineages(
@@ -132,11 +127,7 @@ def split_lineages(
     costs about the size of the part split off.
     """
 
-    lineage_key = tracks.features.lineage_key
-    seeds = [
-        seed for seed in dict.fromkeys(seeds) if tracks.graph_solution.has_node(seed)
-    ]
-    if lineage_key not in tracks.features or len(seeds) < 2:
+    if len(seeds) < 2:
         return
 
     graph = tracks.graph_solution

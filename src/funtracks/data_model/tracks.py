@@ -56,8 +56,6 @@ logger = logging.getLogger(__name__)
 # Graph metadata keys holding the topology limits, see Tracks.max_parents/max_children
 MAX_PARENTS_KEY = "funtracks_max_parents"
 MAX_CHILDREN_KEY = "funtracks_max_children"
-DEFAULT_MAX_PARENTS = 1
-DEFAULT_MAX_CHILDREN = 2
 
 
 class Tracks:
@@ -268,7 +266,7 @@ class Tracks:
         saved with the data. Lowering it below what the graph already contains is
         allowed: it only blocks new violations, nothing is removed.
         """
-        return self.graph_full.metadata.get(MAX_PARENTS_KEY, DEFAULT_MAX_PARENTS)
+        return self.graph_full.metadata.get(MAX_PARENTS_KEY, 1)
 
     @max_parents.setter
     def max_parents(self, value: int | None) -> None:
@@ -282,7 +280,7 @@ class Tracks:
         ``graph_full.metadata``, so it is saved with the data. Lowering it below what
         the graph already contains is allowed: it only blocks new violations.
         """
-        return self.graph_full.metadata.get(MAX_CHILDREN_KEY, DEFAULT_MAX_CHILDREN)
+        return self.graph_full.metadata.get(MAX_CHILDREN_KEY, 2)
 
     @max_children.setter
     def max_children(self, value: int | None) -> None:
@@ -290,18 +288,14 @@ class Tracks:
 
     @staticmethod
     def _validate_limit(value: int | None, minimum: int) -> int | None:
-        if value is None:
-            return None
-        if isinstance(value, bool) or int(value) != value or value < minimum:
+        if value is not None and value < minimum:
             raise ValueError(
                 f"Limit must be None or an integer >= {minimum}, got {value}"
             )
-        return int(value)
+        return value
 
     def _raise_limits_to_observed_degrees(self) -> None:
         """Raise max_parents/max_children to the max in/out degree of the solution."""
-        if self.graph_solution.num_nodes() == 0:
-            return
         for name, degrees in (
             ("max_parents", self.graph_solution.in_degree()),
             ("max_children", self.graph_solution.out_degree()),

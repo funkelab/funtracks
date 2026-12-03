@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -21,16 +22,17 @@ class UpdateTrackIDs(BasicAction):
     - Tracklet ID: Updated for the linear track segment starting at start_node,
       following successors until a tracklet boundary (a division or a merge) is
       encountered or the track ends.
-    - Lineage ID: Updated for all nodes downstream of start_node, including all
-      branches after divisions. This misses upstream branches of a merge, so
-      user actions change lineage ids with :class:`UpdateLineageIDs` instead.
+    - Lineage ID (deprecated): Updated for all nodes downstream of start_node,
+      including all branches after divisions. This misses upstream branches of a
+      merge; use :class:`UpdateLineageIDs` instead.
 
     Args:
         tracks: The tracks to update
         start_node: The node ID of the first node to update.
         tracklet_id: The new tracklet id to assign to the track segment.
-        lineage_id: The new lineage id to assign to the connected component.
-            If None, lineage ID is not updated. Defaults to None.
+        lineage_id: Deprecated, use :class:`UpdateLineageIDs`. The new lineage id to
+            assign to all nodes downstream of start_node. If None, lineage ID is not
+            updated. Defaults to None.
     """
 
     def __init__(
@@ -43,6 +45,13 @@ class UpdateTrackIDs(BasicAction):
         super().__init__(tracks)
         self.tracks: Tracks  # Narrow type from base class
         self.start_node = start_node
+        if lineage_id is not None:
+            warnings.warn(
+                "UpdateTrackIDs(lineage_id=...) is deprecated and will be removed in "
+                "funtracks v2.0. Use UpdateLineageIDs instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
 
         # Capture old tracklet ID
         self.old_tracklet_id = self.tracks.get_track_id(start_node)
@@ -56,11 +65,12 @@ class UpdateTrackIDs(BasicAction):
 
     def inverse(self) -> BasicAction:
         """Restore the previous tracklet_id and lineage_id."""
+        old_lineage_id = self.old_lineage_id if self.new_lineage_id is not None else None
         return UpdateTrackIDs(
             self.tracks,
             self.start_node,
             self.old_tracklet_id,
-            self.old_lineage_id,
+            old_lineage_id,
         )
 
     def _apply(self) -> None:

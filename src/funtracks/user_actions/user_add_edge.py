@@ -88,15 +88,14 @@ class UserAddEdge(ActionGroup):
                 f"children, the limit is {max_children}"
             )
 
-        if replaced:
-            for replaced_edge in replaced:
-                warnings.warn(
-                    f"Removing edge {replaced_edge} to add new edge without merging.",
-                    stacklevel=2,
-                )
-                self.actions.append(
-                    UserDeleteEdge(self.tracks, replaced_edge, _top_level=False)
-                )
+        for replaced_edge in replaced:
+            warnings.warn(
+                f"Removing edge {replaced_edge} to add new edge without merging.",
+                stacklevel=2,
+            )
+            self.actions.append(
+                UserDeleteEdge(self.tracks, replaced_edge, _top_level=False)
+            )
 
         add_edge(self.tracks, edge, self.actions)
 

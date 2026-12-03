@@ -123,16 +123,12 @@ class UserAddNode(ActionGroup):
             conflicting_edges = [
                 (pred, child) for child in self.tracks.successors(pred) if child != succ
             ]
-            message = "Cannot add node here - upstream division event detected."
-            if len(conflicting_edges) == 1:
-                message = "Cannot add node here - upstream merge event detected."
+            message = "Cannot add node here - upstream division or merge detected."
         elif succ is not None:
             conflicting_edges = [
                 (parent, succ) for parent in self.tracks.predecessors(succ)
             ]
-            message = "Cannot add node here - downstream division of parent detected."
-            if any(len(self.tracks.successors(p)) == 1 for p, _ in conflicting_edges):
-                message = "Cannot add node here - downstream merge detected."
+            message = "Cannot add node here - downstream division or merge detected."
         if conflicting_edges and not force:
             raise InvalidActionError(message, forceable=True)
 

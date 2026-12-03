@@ -28,7 +28,7 @@ class TestUserAddDeleteNode:
         # upstream division
         with pytest.raises(
             InvalidActionError,
-            match="Cannot add node here - upstream division event detected",
+            match="Cannot add node here - upstream division or merge detected",
         ):
             attrs = {"t": 2, "track_id": 1}
             UserAddNode(tracks, node=7, attributes=attrs)
