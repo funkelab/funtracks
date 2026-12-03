@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from ._base import BasicAction
 
 if TYPE_CHECKING:
@@ -92,7 +94,8 @@ class UpdateLineageIDs(BasicAction):
         super().__init__(tracks)
         self.tracks: Tracks  # Narrow type from base class
         self.nodes = list(nodes)
-        if isinstance(lineage_ids, int):
+        # a single id may also be a float or numpy scalar (e.g. a Float64 column)
+        if not isinstance(lineage_ids, list | tuple | np.ndarray):
             lineage_ids = [lineage_ids] * len(self.nodes)
         self.new_lineage_ids = list(lineage_ids)
         self.old_lineage_ids = self.tracks.get_nodes_attr(
