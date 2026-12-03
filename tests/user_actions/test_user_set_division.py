@@ -39,7 +39,7 @@ class TestUserSetDivision:
         tracks = get_tracks(ndim=ndim, with_seg=with_seg, prefill_track_ids=True)
 
         old_track_id_2 = tracks.get_track_id(2)
-        with pytest.warns(UserWarning, match="Removing conflicting edge"):
+        with pytest.warns(UserWarning, match="Removing edge"):
             action = UserSetDivision(tracks, (5, 2, 6))
         assert action.parent == 2
         assert not action.breaking
@@ -145,7 +145,7 @@ class TestUserSetDivision:
         """A chain 3 -> 4 -> 5 becomes a division of 3 into 4 and 5."""
         tracks = get_tracks(ndim=ndim, with_seg=with_seg, prefill_track_ids=True)
 
-        with pytest.warns(UserWarning, match=r"Removing conflicting edge \(4, 5\)"):
+        with pytest.warns(UserWarning, match=r"Removing edge \(4, 5\)"):
             UserSetDivision(tracks, (3, 4, 5))
 
         assert tracks.graph_solution.has_edge(3, 4)
@@ -160,7 +160,7 @@ class TestUserSetDivision:
 
         # 1 -> 2 exists, 1 -> 6 does not
         UserAddEdge(tracks, (2, 6))  # give node 6 a parent that has to be removed
-        with pytest.warns(UserWarning, match=r"Removing conflicting edge \(2, 6\)"):
+        with pytest.warns(UserWarning, match=r"Removing edge \(2, 6\)"):
             action = UserSetDivision(tracks, (1, 2, 6))
 
         assert not action.breaking

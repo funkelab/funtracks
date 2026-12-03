@@ -296,20 +296,14 @@ class Tracks:
 
     def _raise_limits_to_observed_degrees(self) -> None:
         """Raise max_parents/max_children to the max in/out degree of the solution."""
-        for name, degrees in (
-            ("max_parents", self.graph_solution.in_degree()),
-            ("max_children", self.graph_solution.out_degree()),
-        ):
-            limit = getattr(self, name)
-            observed = max(degrees, default=0)
-            if limit is not None and observed > limit:
-                logger.info(
-                    "Raising %s from %s to %s to match the loaded graph.",
-                    name,
-                    limit,
-                    observed,
-                )
-                setattr(self, name, observed)
+        max_in = max(self.graph_solution.in_degree(), default=0)
+        if self.max_parents is not None and max_in > self.max_parents:
+            logger.info("Raising max_parents from %s to %s.", self.max_parents, max_in)
+            self.max_parents = max_in
+        max_out = max(self.graph_solution.out_degree(), default=0)
+        if self.max_children is not None and max_out > self.max_children:
+            logger.info("Raising max_children from %s to %s.", self.max_children, max_out)
+            self.max_children = max_out
 
     def has_merges(self) -> bool:
         """Whether any node in the solution has more than one parent.

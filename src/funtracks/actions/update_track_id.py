@@ -85,9 +85,9 @@ class UpdateTrackIDs(BasicAction):
 class UpdateLineageIDs(BasicAction):
     """Set the lineage id of an explicit set of nodes.
 
-    Used when lineages join or split: the affected nodes are a whole (part of a)
-    weakly connected component, which with merges can extend upstream of any single
-    start node, so they are passed explicitly instead of found by traversal.
+    Used when lineages join or split: the affected nodes are all nodes of a (split-off)
+    component, which with merges can extend upstream of any single start node, so
+    they are passed explicitly instead of found by traversal.
 
     Args:
         tracks: The tracks to update.

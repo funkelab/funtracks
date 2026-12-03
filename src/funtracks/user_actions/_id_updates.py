@@ -153,7 +153,7 @@ def split_lineages(
                     break
             frontier = next_frontier
         if reached_first:
-            connected.update(node for node in visited if node in seeds)
+            connected |= visited
         else:
             # A component of its own: it may hold other seeds, which share its new id.
             actions.append(

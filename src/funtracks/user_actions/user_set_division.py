@@ -120,15 +120,15 @@ class UserSetDivision(ActionGroup):
         for child in self.children:
             if self.tracks.graph_solution.has_edge(self.parent, child):
                 continue
-            # Other parents of the child stay as a merge if the limit allows it
-            predecessors = self.tracks.predecessors(child)
-            max_parents = self.tracks.max_parents
-            if max_parents is not None and len(predecessors) + 1 > max_parents:
-                for predecessor in predecessors:
-                    self._delete_conflicting_edge((predecessor, child))
+            # Other parents of the child stay as a merge if the limit allows it,
+            # otherwise they are replaced
             self.actions.append(
                 UserAddEdge(
-                    self.tracks, (self.parent, child), merge=True, _top_level=False
+                    self.tracks,
+                    (self.parent, child),
+                    merge=True,
+                    force=True,
+                    _top_level=False,
                 )
             )
 

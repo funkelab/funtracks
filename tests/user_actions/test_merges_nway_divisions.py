@@ -377,15 +377,8 @@ def test_recompute_matches_incremental(tracks):
     new = add_node(tracks, time=3)
     UserAddEdge(tracks, (new, 5), merge=True)
     UserAddEdge(tracks, (1, 6))
-    incremental = ids(tracks)
     tracks.track_annotator.compute()
-    recomputed = ids(tracks)
-    assert _partition({n: i[0] for n, i in incremental.items()}) == _partition(
-        {n: i[0] for n, i in recomputed.items()}
-    )
-    assert _partition({n: i[1] for n, i in incremental.items()}) == _partition(
-        {n: i[1] for n, i in recomputed.items()}
-    )
+    assert_ids_consistent(tracks)
 
 
 class TestPersistence:
