@@ -33,7 +33,6 @@ def add_edge(tracks: Tracks, edge: tuple[Node, Node], actions: list[BasicAction]
     """
 
     source, target = edge
-    graph = tracks.graph_solution
     old_children = tracks.successors(source)
     old_parents = tracks.predecessors(target)
 
@@ -41,13 +40,13 @@ def add_edge(tracks: Tracks, edge: tuple[Node, Node], actions: list[BasicAction]
 
     # Source becomes a division: its existing child starts its own tracklet, unless
     # that child is a merge and has one already.
-    if len(old_children) == 1 and graph.in_degree(old_children[0]) == 1:
+    if len(old_children) == 1 and len(tracks.predecessors(old_children[0])) == 1:
         actions.append(
             UpdateTrackIDs(tracks, old_children[0], tracks.get_next_track_id())
         )
     # Target becomes a merge: it starts its own tracklet, unless its parent was a
     # division and it has one already.
-    if len(old_parents) == 1 and graph.out_degree(old_parents[0]) == 1:
+    if len(old_parents) == 1 and len(tracks.successors(old_parents[0])) == 1:
         actions.append(UpdateTrackIDs(tracks, target, tracks.get_next_track_id()))
     # Plain join: the target's tracklet continues the source's.
     if not old_children and not old_parents:
@@ -95,7 +94,6 @@ def rejoin_after_removal(
     cross a degree of two are left alone, since nothing changed for them.
     """
 
-    graph = tracks.graph_solution
     candidates = []
     for source in sources:
         children = tracks.successors(source)
@@ -106,7 +104,7 @@ def rejoin_after_removal(
         if len(parents) == 1:
             candidates.append((parents[0], target))
     for parent, child in candidates:
-        if graph.out_degree(parent) != 1 or graph.in_degree(child) != 1:
+        if len(tracks.successors(parent)) != 1 or len(tracks.predecessors(child)) != 1:
             continue
         # also skips a pair listed twice: its ids match after the first update
         parent_id = tracks.get_track_id(parent)
@@ -130,7 +128,6 @@ def split_lineages(
     if len(seeds) < 2:
         return
 
-    graph = tracks.graph_solution
     connected = {seeds[0]}  # seeds known to be in the first seed's component
     relabeled: set[Node] = set()
     for seed in seeds[1:]:
@@ -142,7 +139,7 @@ def split_lineages(
         while frontier and not reached_first:
             next_frontier = []
             for node in frontier:
-                for neighbor in (*graph.successors(node), *graph.predecessors(node)):
+                for neighbor in (*tracks.successors(node), *tracks.predecessors(node)):
                     if neighbor in connected:
                         reached_first = True
                         break
