@@ -13,11 +13,11 @@ from funtracks.actions import (
     AddNode,
     DeleteEdge,
     DeleteNode,
+    UpdateLineageIDs,
     UpdateNodeAttrs,
     UpdateNodeSeg,
     UpdateTrackIDs,
 )
-from funtracks.exceptions import InvalidActionError
 from funtracks.user_actions import (
     UserAddNode,
     UserConnectNodes,
@@ -37,6 +37,7 @@ BASIC_ACTIONS = [
     DeleteEdge,
     DeleteNode,
     UpdateNodeAttrs,
+    UpdateLineageIDs,
     UpdateNodeSeg,
     UpdateTrackIDs,
 ]
@@ -130,21 +131,6 @@ def test_failure_at_last_basic_action_rolls_back(
     fail_at_basic_action(monkeypatch, n_actions)
     with pytest.raises(RuntimeError, match="injected failure"):
         run(tracks)
-    assert tracks_state(tracks, full=False) == before
-
-
-def test_set_division_onto_triple_division_rolls_back(get_tracks, tracks_state):
-    """Making the division deletes (3, 4) and (4, 5) and adds (3, 5) before it
-    reaches (1, 6), which it cannot delete because 1 is a three-way division."""
-    tracks = make_tracks(get_tracks, with_seg=True, setup=None)
-    # Make 1 a three-way division with the basic action, which does no checks
-    AddEdge(tracks, (1, 6))
-    before = tracks_state(tracks, full=False)
-    with (
-        pytest.warns(UserWarning, match="Removing conflicting edge"),
-        pytest.raises(InvalidActionError, match="Expected degree of 0 or 1"),
-    ):
-        UserSetDivision(tracks, (3, 5, 6))
     assert tracks_state(tracks, full=False) == before
 
 

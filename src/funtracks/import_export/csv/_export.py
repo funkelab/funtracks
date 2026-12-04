@@ -60,6 +60,10 @@ def export_to_csv(
         zarr_format: Zarr format version. Only used when seg_file_format="zarr".
             Defaults to 2.
 
+    Raises:
+        ValueError: If a node has more than one parent (a merge). CSV has one
+            parent_id per row, so merges cannot be represented; use geff instead.
+
     Example:
         >>> from funtracks.import_export import export_to_csv
         >>> export_to_csv(tracks, "output.csv")
@@ -175,6 +179,11 @@ def export_to_csv(
 
     for node_id in nodes_to_keep:
         parents = list(graph.predecessors(node_id))
+        if len(parents) > 1:
+            raise ValueError(
+                f"Node {node_id} has {len(parents)} parents: the tracks contain merges, "
+                "which CSV cannot represent. Export to geff instead."
+            )
         parent_id = "" if len(parents) == 0 else parents[0]
 
         row: dict[str, Any]

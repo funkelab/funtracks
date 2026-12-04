@@ -111,7 +111,7 @@ def test_add_edge_missing_node(get_tracks):
 def test_add_edge_triple_div(get_tracks):
     tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
     with pytest.raises(
-        InvalidActionError, match="Expected degree of 0 or 1 before adding edge"
+        InvalidActionError, match="already has 2 children, the limit is 2"
     ):
         UserAddEdge(tracks, (1, 6))
 
@@ -124,19 +124,22 @@ def test_delete_missing_edge(get_tracks):
 
 def test_delete_edge_triple_div(get_tracks):
     tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
-    attrs = {}
-    attrs["solution"] = True
-    attrs["iou"] = 0.9
+    # Make 1 a three-way division with the basic action, which does no checks
+    AddEdge(tracks, (1, 6))
+    tracks.annotators.compute()
+    ids = {node: tracks.get_track_id(node) for node in (1, 2, 3, 6)}
+    assert len(set(ids.values())) == 4
 
-    tracks.graph_solution.add_edge(
-        source_id=1,
-        target_id=6,
-        attrs=attrs,
-    )
-    with pytest.raises(
-        InvalidActionError, match="Expected degree of 0 or 1 after removing edge, got 2"
-    ):
-        UserDeleteEdge(tracks, (1, 6))
+    # Still a division afterwards: the remaining children keep their ids
+    UserDeleteEdge(tracks, (1, 6))
+    assert tracks.get_track_id(2) == ids[2]
+    assert tracks.get_track_id(3) == ids[3]
+    assert tracks.get_lineage_id(6) != tracks.get_lineage_id(1)
+
+    # Down to one child: it continues the parent's tracklet
+    UserDeleteEdge(tracks, (1, 2))
+    assert tracks.get_track_id(3) == ids[1]
+    assert tracks.get_track_id(4) == ids[1]
 
 
 def test_add_edge_triple_div_forced_changes_nothing(get_tracks, tracks_state):
@@ -146,7 +149,7 @@ def test_add_edge_triple_div_forced_changes_nothing(get_tracks, tracks_state):
     # fails.
     before = tracks_state(tracks)
     with pytest.raises(
-        InvalidActionError, match="Expected degree of 0 or 1 before adding edge"
+        InvalidActionError, match="already has 2 children, the limit is 2"
     ):
         UserAddEdge(tracks, (1, 5), force=True)
     assert tracks_state(tracks) == before
@@ -160,15 +163,3 @@ def test_force_re_add_existing_division_edge(get_tracks):
         UserAddEdge(tracks, (1, 3), force=True)
     assert tracks.graph_solution.has_edge(1, 3)
     assert tracks.graph_solution.has_edge(1, 2)
-
-
-def test_delete_edge_triple_div_changes_nothing(get_tracks, tracks_state):
-    tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
-    # Make 1 a three-way division with the basic action, which does no checks
-    AddEdge(tracks, (1, 6))
-    before = tracks_state(tracks)
-    with pytest.raises(
-        InvalidActionError, match="Expected degree of 0 or 1 after removing edge"
-    ):
-        UserDeleteEdge(tracks, (1, 2))
-    assert tracks_state(tracks) == before

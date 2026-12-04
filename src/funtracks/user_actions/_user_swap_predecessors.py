@@ -25,7 +25,8 @@ class UserSwapPredecessors(ActionGroup):
     Raises:
         InvalidActionError: If not exactly two nodes are provided, if swapping
             would create invalid edges (predecessor not before node), if both
-            nodes have the same predecessor, or if neither node has a predecessor.
+            nodes have the same predecessor, if neither node has a predecessor, or
+            if a node has more than one predecessor (a merge).
     """
 
     def __init__(
@@ -43,6 +44,12 @@ class UserSwapPredecessors(ActionGroup):
         graph = tracks.graph_solution
 
         # Find predecessors
+        for node in (node1, node2):
+            if len(graph.predecessors(node)) > 1:
+                raise InvalidActionError(
+                    f"Cannot swap predecessors of merge node {node}: it has more than "
+                    "one predecessor."
+                )
         pred1 = graph.predecessors(node1)[0] if graph.predecessors(node1) else None
         pred2 = graph.predecessors(node2)[0] if graph.predecessors(node2) else None
 

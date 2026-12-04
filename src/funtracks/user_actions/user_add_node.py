@@ -65,9 +65,9 @@ class UserAddNode(ActionGroup):
                     tracks.features.tracklet_key.
                     - a node with given ID already exists in the tracks.
                     - a node is trying to be added to a track that divided in a previous
-                    time point (forceable).
+                    time point, or that ends in a merge (forceable).
                     - the parent track of the node will divide downstream of the current
-                    time point (forceable).
+                    time point, or the track starts with a merge (forceable).
         """
         super().__init__(tracks, actions=[])
         self.tracks: Tracks  # Narrow type from base class
@@ -115,35 +115,22 @@ class UserAddNode(ActionGroup):
                 succ = cand
                 break
 
-        # check if you are adding a node to a track that divided previously
+        # The new node continues the tracklet from pred to succ, so pred may have no
+        # other children (it would be a division) and succ no other parents (it would
+        # be a merge). Forcing deletes the edges in the way.
         conflicting_edges: list[tuple[int, int]] = []
-        if pred is not None and len(self.tracks.successors(pred)) == 2:
-            if not force:
-                raise InvalidActionError(
-                    "Cannot add node here - upstream division event detected.",
-                    forceable=True,
-                )
-            # Delete both conflicting edges in the upstream division.
-            succ_of_pred1, succ_of_pred2 = self.tracks.successors(pred)
-            conflicting_edges = [(pred, succ_of_pred1), (pred, succ_of_pred2)]
-
-        # check if you are adding a node to a track of which the parent track will divide
-        # downstream
+        if pred is not None:
+            conflicting_edges = [
+                (pred, child) for child in self.tracks.successors(pred) if child != succ
+            ]
+            message = "Cannot add node here - upstream division or merge detected."
         elif succ is not None:
-            # check pred of succ
-            preds = self.tracks.predecessors(succ)
-            pred_of_succ = preds[0] if preds else None
-            if (
-                pred_of_succ is not None
-                and len(self.tracks.successors(pred_of_succ)) == 2
-            ):
-                if not force:
-                    raise InvalidActionError(
-                        "Cannot add node here - downstream division of parent detected.",
-                        forceable=True,
-                    )
-                # Delete the conflicting edge
-                conflicting_edges = [(pred_of_succ, succ)]
+            conflicting_edges = [
+                (parent, succ) for parent in self.tracks.predecessors(succ)
+            ]
+            message = "Cannot add node here - downstream division or merge detected."
+        if conflicting_edges and not force:
+            raise InvalidActionError(message, forceable=True)
 
         # put mask+bbox into attributes
         if mask is None and pixels is not None:
@@ -162,6 +149,9 @@ class UserAddNode(ActionGroup):
             self.actions.append(
                 UserDeleteEdge(tracks, conflicting_edge, _top_level=False)
             )
+        # Deleting the parents of a merge gives succ a new tracklet id: follow it
+        if conflicting_edges and pred is None and succ is not None:
+            attributes[track_id_key] = tracks.get_track_id(succ)
 
         # Determine lineage_id from existing track nodes (if any)
         lineage_key = tracks.features.lineage_key

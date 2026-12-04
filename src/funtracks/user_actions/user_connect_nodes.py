@@ -42,6 +42,8 @@ class UserConnectNodes(ActionGroup):
         linear (bool, optional): Whether to connect the nodes into a linear track,
             treating existing outgoing edges of the sources as conflicts instead of
             creating divisions. Defaults to False.
+        merge (bool, optional): Whether to keep existing parents of the targets and
+            create merges, instead of treating them as conflicts. Defaults to False.
         force (bool, optional): Whether to force the action by removing conflicting
             edges. Defaults to False.
         _top_level (bool): If True, add this action to the history and emit refresh.
@@ -62,6 +64,7 @@ class UserConnectNodes(ActionGroup):
         nodes: Iterable[Node],
         linear: bool = False,
         force: bool = False,
+        merge: bool = False,
         _top_level: bool = True,
     ):
         super().__init__(tracks, actions=[])
@@ -74,7 +77,7 @@ class UserConnectNodes(ActionGroup):
                 "The selected nodes are connected already, there is nothing to connect."
             )
 
-        conflicts = find_conflicts(self.tracks, pairs, linear=linear)
+        conflicts = find_conflicts(self.tracks, pairs, linear=linear, merge=merge)
         if conflicts:
             if not force:
                 listed = ", ".join(str(edge) for edge in conflicts)
@@ -91,7 +94,9 @@ class UserConnectNodes(ActionGroup):
                 self.actions.append(UserDeleteEdge(self.tracks, edge, _top_level=False))
 
         for edge in missing:
-            self.actions.append(UserAddEdge(self.tracks, edge, _top_level=False))
+            self.actions.append(
+                UserAddEdge(self.tracks, edge, merge=merge, _top_level=False)
+            )
 
         if _top_level:
             self.tracks.action_history.add_new_action(self)
@@ -115,3 +120,22 @@ class UserConnectNodes(ActionGroup):
         with_divisions = find_conflicts(tracks, pairs, linear=False)
         linear = find_conflicts(tracks, pairs, linear=True)
         return set(with_divisions) != set(linear)
+
+    @staticmethod
+    def has_merge_choice(tracks: Tracks, nodes: Iterable[Node]) -> bool:
+        """Whether connecting these nodes as merges differs from replacing parents,
+        i.e. whether it is worth asking the user which one they want.
+
+        Returns False for a selection that cannot be connected at all, or that has
+        nothing left to connect.
+        """
+
+        try:
+            pairs = connection_pairs(tracks, nodes)
+        except InvalidActionError:
+            return False
+        if all(tracks.graph_solution.has_edge(*edge) for edge in pairs):
+            return False  # nothing to connect
+        replace = find_conflicts(tracks, pairs, linear=False, merge=False)
+        merge = find_conflicts(tracks, pairs, linear=False, merge=True)
+        return set(replace) != set(merge)
