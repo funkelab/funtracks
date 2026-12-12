@@ -10,51 +10,63 @@ from .user_add_edge import UserAddEdge
 from .user_delete_edge import UserDeleteEdge
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from funtracks.data_model import Tracks
 
 
 class UserSetDivision(ActionGroup):
-    """Toggle a division between a parent node and two child nodes.
+    """Toggle a division between a parent node and two or more child nodes.
 
-    Exactly three nodes must be provided, and exactly one of them must be earlier
-    in time than the other two. That node is the parent, the other two are the
-    children.
+    At least three nodes must be provided, and exactly one of them must be earlier
+    in time than all others. That node is the parent, the others are the children.
+    More than two children require ``tracks.max_children`` to allow them.
 
-    If both division edges already exist, they are broken: the parent is left as a
-    track endpoint and both children become the start of a new track. Otherwise the
-    division is made: any conflicting edges (other out edges of the parent, other in
-    edges of the children) are deleted first, and the missing parent -> child
-    edges are added.
+    If all division edges already exist, they are broken: the parent is left as a
+    track endpoint and all children become the start of a new track. Otherwise the
+    division is made: any conflicting edges are deleted first, and the missing
+    parent -> child edges are added. Other out edges of the parent always conflict,
+    so that the parent ends up with exactly the given children. Other in edges of a
+    child conflict only if keeping them as a merge would exceed
+    ``tracks.max_parents``.
 
     Since making and breaking a division are each other's inverse, undoing this
     action restores the previous state either way.
 
     Args:
         tracks (Tracks): The tracks to set the division on.
-        nodes (tuple[int, int, int]): The three nodes of the division trio, in any
+        nodes (Sequence[int]): The parent and children of the division, in any
             order.
         _top_level (bool): If True, add this action to the history and emit refresh.
             Set to False when used as a sub-action inside a compound action.
             Defaults to True.
 
     Raises:
-        InvalidActionError: If not exactly three distinct nodes are provided, or if
-            there is no unique earliest node among them.
+        InvalidActionError: If fewer than three distinct nodes are provided, if
+            there is no unique earliest node among them, or if there are more children
+            than ``tracks.max_children`` allows.
     """
 
     def __init__(
         self,
         tracks: Tracks,
-        nodes: tuple[int, int, int],
+        nodes: Sequence[int],
         _top_level: bool = True,
     ):
         super().__init__(tracks, actions=[])
         self.tracks: Tracks  # Narrow type from base class
 
-        if len(set(nodes)) != 3:
+        nodes = list(dict.fromkeys(nodes))  # de-duplicate, keep order
+        if len(nodes) < 3:
             raise InvalidActionError(
-                "A division requires exactly 3 distinct nodes, got "
-                f"{len(set(nodes))} ({list(nodes)})."
+                "A division requires at least 3 distinct nodes, got "
+                f"{len(nodes)} ({nodes})."
+            )
+        max_children = tracks.max_children
+        if max_children is not None and len(nodes) - 1 > max_children:
+            raise InvalidActionError(
+                f"A division with {len(nodes) - 1} children exceeds the limit of "
+                f"{max_children} children."
             )
 
         # Checked up front: a node outside the solution would otherwise only fail
@@ -69,14 +81,14 @@ class UserSetDivision(ActionGroup):
         if len(parents) != 1:
             raise InvalidActionError(
                 "A division requires exactly one node to be earlier in time than the "
-                f"other two, but nodes {parents} all share the earliest time "
+                f"others, but nodes {parents} all share the earliest time "
                 f"{earliest_time}."
             )
 
         self.parent = parents[0]
         self.children = [node for node in nodes if node != self.parent]
 
-        # A division exists already if the parent is connected to both children
+        # A division exists already if the parent is connected to all children
         self.breaking = all(
             tracks.graph_solution.has_edge(self.parent, child) for child in self.children
         )
@@ -90,7 +102,7 @@ class UserSetDivision(ActionGroup):
             self.tracks.refresh.emit()
 
     def _break_division(self) -> None:
-        """Delete both parent -> child edges."""
+        """Delete all parent -> child edges."""
 
         for child in self.children:
             self.actions.append(
@@ -100,7 +112,7 @@ class UserSetDivision(ActionGroup):
     def _make_division(self) -> None:
         """Delete conflicting edges, then add the missing parent -> child edges."""
 
-        # Other children of the parent would make it a triple division: remove them
+        # The parent ends up with exactly the given children: remove the others
         for successor in self.tracks.successors(self.parent):
             if successor not in self.children:
                 self._delete_conflicting_edge((self.parent, successor))
@@ -108,11 +120,16 @@ class UserSetDivision(ActionGroup):
         for child in self.children:
             if self.tracks.graph_solution.has_edge(self.parent, child):
                 continue
-            # Another parent of the child would make a merge: remove it
-            for predecessor in self.tracks.predecessors(child):
-                self._delete_conflicting_edge((predecessor, child))
+            # Other parents of the child stay as a merge if the limit allows it,
+            # otherwise they are replaced
             self.actions.append(
-                UserAddEdge(self.tracks, (self.parent, child), _top_level=False)
+                UserAddEdge(
+                    self.tracks,
+                    (self.parent, child),
+                    merge=True,
+                    force=True,
+                    _top_level=False,
+                )
             )
 
     def _delete_conflicting_edge(self, edge: tuple[int, int]) -> None:

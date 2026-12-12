@@ -132,7 +132,7 @@ class TestUpdateNodeSeg:
         # assert InvalidActionError is raised
         with pytest.raises(
             InvalidActionError,
-            match="Cannot add node here - downstream division of parent detected.",
+            match="Cannot add node here - downstream division or merge detected.",
         ):
             UserUpdateSegmentation(
                 tracks,

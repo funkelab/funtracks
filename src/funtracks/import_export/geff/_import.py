@@ -11,6 +11,8 @@ from geff.core_io._base_read import read_to_memory
 from geff_spec import GeffMetadata
 from tracksdata.nodes import Mask
 
+from funtracks.data_model.tracks import MAX_CHILDREN_KEY, MAX_PARENTS_KEY
+
 from .._tracks_builder import TracksBuilder, flatten_name_map
 
 if TYPE_CHECKING:
@@ -243,7 +245,14 @@ class GeffTracksBuilder(TracksBuilder):
         self._is_legacy_funtracks_geff = (
             funtracks_extra is not None and "version" not in funtracks_extra
         )
-        self._graph_metadata_scale = td.io.read_graph_metadata(metadata).get("scale")
+        graph_metadata = td.io.read_graph_metadata(metadata)
+        self._graph_metadata_scale = graph_metadata.get("scale")
+        # Topology limits (Tracks.max_parents/max_children), copied onto the new graph
+        self._graph_metadata_limits = {
+            key: graph_metadata[key]
+            for key in (MAX_PARENTS_KEY, MAX_CHILDREN_KEY)
+            if key in graph_metadata
+        }
 
         # Warn when masks/bboxes are present but the shape is absent.
         # This happens with GEFFs written by older funtracks or external tools.
@@ -432,6 +441,7 @@ class GeffTracksBuilder(TracksBuilder):
             graph.metadata["shape"] = self._shape
             # DEPRECATED: dual-write for motile_tracker, remove later
             graph.metadata["segmentation_shape"] = self._shape
+        graph.metadata.update(self._graph_metadata_limits)
 
         return graph
 
