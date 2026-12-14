@@ -30,7 +30,6 @@ from funtracks.features import (
     Time,
 )
 from funtracks.utils.tracksdata_utils import (
-    has_node_id_outside,
     to_polars_dtype,
 )
 
@@ -180,10 +179,14 @@ class Tracks:
                         stacklevel=2,
                     )
             if seg_shape is not None:
-                # Render as uint32 when every id in graph_full fits (a soft-deleted
-                # node can be revived): tracksdata defaults to the int64 of the
-                # node_id column, at twice the memory per frame.
-                fits_uint32 = not has_node_id_outside(graph, 0, np.iinfo(np.uint32).max)
+                # Render as uint32 when the ids fit: tracksdata defaults to the int64
+                # of the node_id column, at twice the memory per frame. AddNode widens
+                # it to int64 for an id that does not fit.
+                node_ids = self.graph_solution.node_ids()
+                fits_uint32 = (
+                    min(node_ids, default=0) >= 0
+                    and max(node_ids, default=0) <= np.iinfo(np.uint32).max
+                )
                 try:
                     # Render the segmentation from the solution view so soft-deleted
                     # nodes drop out of the array, mirroring the user-visible graph.
@@ -742,12 +745,17 @@ class Tracks:
             return True
         return False
 
-    def _widen_segmentation(self) -> None:
-        """Replace the uint32 segmentation by an int64 one, for an id that needs it.
+    def _widen_segmentation_for(self, node: Node) -> None:
+        """Replace the segmentation by an int64 one if it cannot hold the node id.
 
         The old array cannot render that id, so whoever holds it has to take the new
         one from ``tracks.segmentation`` (viewers do, when ``refresh`` is emitted).
         """
+        if self.segmentation is None:
+            return
+        limits = np.iinfo(self.segmentation.dtype)
+        if limits.min <= node <= limits.max:
+            return
         self.segmentation = GraphArrayView(
             graph=self.graph_solution,
             shape=self.segmentation.shape,

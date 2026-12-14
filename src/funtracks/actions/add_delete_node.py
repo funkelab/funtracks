@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy as np
 import tracksdata as td
 
 from ._base import BasicAction
@@ -81,6 +80,7 @@ class AddNode(BasicAction):
         topology was preserved), revive it: flip solution=True and re-surface it in the
         solution view. Otherwise add a genuinely new node.
         """
+        self.tracks._widen_segmentation_for(self.node)
         if self.tracks.graph_full.has_node(self.node):
             # Revive: same node id, topology preserved in graph_full. Flip it back into
             # the solution, apply any caller-provided attributes (so revive matches the
@@ -108,11 +108,6 @@ class AddNode(BasicAction):
             # graphs loaded from geff. An explicit caller-provided value still wins.
             attrs = dict(self.attributes)
             attrs.setdefault("solution", True)
-            segmentation = self.tracks.segmentation
-            if segmentation is not None:
-                limits = np.iinfo(segmentation.dtype)
-                if not limits.min <= self.node <= limits.max:
-                    self.tracks._widen_segmentation()
             self.tracks.graph_solution.add_node(
                 attrs=attrs, index=self.node, validate_keys=False
             )
