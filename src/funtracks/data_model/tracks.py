@@ -30,6 +30,7 @@ from funtracks.features import (
     Time,
 )
 from funtracks.utils.tracksdata_utils import (
+    has_node_id_outside,
     to_polars_dtype,
 )
 
@@ -179,6 +180,10 @@ class Tracks:
                         stacklevel=2,
                     )
             if seg_shape is not None:
+                # Render as uint32 when every id in graph_full fits (a soft-deleted
+                # node can be revived): tracksdata defaults to the int64 of the
+                # node_id column, at twice the memory per frame.
+                fits_uint32 = not has_node_id_outside(graph, 0, np.iinfo(np.uint32).max)
                 try:
                     # Render the segmentation from the solution view so soft-deleted
                     # nodes drop out of the array, mirroring the user-visible graph.
@@ -187,6 +192,7 @@ class Tracks:
                         shape=seg_shape,
                         attr_key="node_id",
                         offset=0,
+                        dtype=np.dtype(np.uint32) if fits_uint32 else None,
                     )
                     self.segmentation = array_view
                 except (ValueError, KeyError) as err:
@@ -735,6 +741,20 @@ class Tracks:
             self.refresh.emit()
             return True
         return False
+
+    def _widen_segmentation(self) -> None:
+        """Replace the uint32 segmentation by an int64 one, for an id that needs it.
+
+        The old array cannot render that id, so whoever holds it has to take the new
+        one from ``tracks.segmentation`` (viewers do, when ``refresh`` is emitted).
+        """
+        self.segmentation = GraphArrayView(
+            graph=self.graph_solution,
+            shape=self.segmentation.shape,
+            attr_key="node_id",
+            offset=0,
+            dtype=np.dtype(np.int64),
+        )
 
     def _get_new_node_ids(self, n: int) -> list[Node]:
         """Get a list of new node ids for creating new nodes.

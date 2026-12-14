@@ -208,6 +208,19 @@ def create_empty_graph(
     return graph_td
 
 
+def has_node_id_outside(graph: td.graph.BaseGraph, low: int, high: int) -> bool:
+    """Whether the graph has a node id below ``low`` or above ``high``.
+
+    A database counts them without reading every id. In memory listing the ids is
+    cheap, and a node id filter selects the wrong nodes on an ``IndexedRXGraph``.
+    """
+    if isinstance(graph, td.graph.SQLGraph):
+        node_id = td.NodeAttr(td.DEFAULT_ATTR_KEYS.NODE_ID)
+        return graph.filter((node_id < low) | (node_id > high)).num_nodes() > 0
+    node_ids = graph.node_ids()
+    return bool(node_ids) and (min(node_ids) < low or max(node_ids) > high)
+
+
 def create_empty_graphview_graph(*args: Any, **kwargs: Any) -> td.graph.GraphView:
     """Deprecated alias for :func:`create_empty_graph`.
 
