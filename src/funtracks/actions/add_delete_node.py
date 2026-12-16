@@ -80,6 +80,7 @@ class AddNode(BasicAction):
         topology was preserved), revive it: flip solution=True and re-surface it in the
         solution view. Otherwise add a genuinely new node.
         """
+        self.tracks._widen_segmentation_for(self.node)
         if self.tracks.graph_full.has_node(self.node):
             # Revive: same node id, topology preserved in graph_full. Flip it back into
             # the solution, apply any caller-provided attributes (so revive matches the
