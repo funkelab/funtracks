@@ -3,6 +3,19 @@ import pytest
 
 from funtracks.user_actions import UserUpdateNodeAttrs
 
+pytestmark = pytest.mark.filterwarnings("ignore:UserUpdateNodeAttrs is deprecated")
+
+
+def test_deprecated(get_tracks):
+    tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
+    tracks.graph_solution.add_node_attr_key("label", default_value=None, dtype=pl.Object)
+
+    with pytest.warns(DeprecationWarning, match="use UserUpdateNodesAttrs") as record:
+        UserUpdateNodeAttrs(tracks, node=1, attrs={"label": "x"})
+
+    assert record[0].filename == __file__  # points at the caller
+    assert tracks.get_node_attr(1, "label") == "x"
+
 
 @pytest.mark.parametrize("ndim", [3, 4])
 @pytest.mark.parametrize("with_seg", [True, False])

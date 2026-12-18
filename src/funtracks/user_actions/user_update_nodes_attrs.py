@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from funtracks.exceptions import InvalidActionError
 
 from ..actions._base import ActionGroup
-from .user_update_node_attrs import UserUpdateNodeAttrs
+from ..actions.update_node_attrs import UpdateNodesAttrs
 
 if TYPE_CHECKING:
     from typing import Any
@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 class UserUpdateNodesAttrs(ActionGroup):
     """Update attributes on multiple nodes in a single action.
 
-    Wraps individual UserUpdateNodeAttrs calls so that history and refresh
-    are handled once for the entire batch, rather than per-node.
+    Applies one basic UpdateNodesAttrs, so the graph is read and written once for the
+    entire batch, and history and refresh are handled once, rather than per-node.
 
     Args:
         tracks: The tracks to update node attributes for.
@@ -48,15 +48,15 @@ class UserUpdateNodesAttrs(ActionGroup):
                     f"expected {len(nodes)}"
                 )
         # Check before applying anything. graph_full, not the solution: soft-deleted
-        # candidates may be updated too.
-        for node in nodes:
-            if not tracks.graph_full.has_node(node):
-                raise InvalidActionError(f"Node {node} not in the tracks, can't update")
-        for i, node in enumerate(nodes):
-            node_attrs = {key: values[i] for key, values in attrs.items()}
-            self.actions.append(
-                UserUpdateNodeAttrs(tracks, node, node_attrs, _top_level=False)
-            )
+        # candidates may be updated too. One read for all nodes: has_node would be a
+        # query per node on a SQL-backed graph.
+        try:
+            tracks.get_nodes_attr(nodes, tracks.features.time_key)
+        except KeyError as error:
+            raise InvalidActionError(
+                f"Node {error.args[0]} not in the tracks, can't update"
+            ) from error
+        self.actions.append(UpdateNodesAttrs(tracks, nodes, attrs))
 
         self.tracks.action_history.add_new_action(self)
         self.tracks.refresh.emit()
