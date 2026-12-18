@@ -1,6 +1,7 @@
 """Turn basic actions into JSON-ready dicts and back, for the history log.
 
-Each basic action that can be logged implements ``to_dict`` and ``from_dict``.
+``BasicAction.to_dict`` and ``from_dict`` write and read an action as its class name
+and constructor arguments; an action overrides them only where its log differs.
 This module holds what they share: the value codec, the registry of loggable
 actions, and the summary of user-action arguments.
 

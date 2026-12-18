@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ._base import BasicAction
-from .serialization import decode_value, derived_keys, encode_value
+from .serialization import derived_keys, encode_value
 
 if TYPE_CHECKING:
     from typing import Any
@@ -28,7 +28,7 @@ class AddEdge(BasicAction):
                Annotator. Defaults to None.
         """
         super().__init__(tracks)
-        self.edge = edge
+        self.edge = (int(edge[0]), int(edge[1]))
         self.attributes = attributes if attributes is not None else {}
         self._apply()
 
@@ -46,15 +46,9 @@ class AddEdge(BasicAction):
         attributes = {k: v for k, v in self.attributes.items() if k not in left_out}
         return {
             "a": "AddEdge",
-            "edge": [int(n) for n in self.edge],
+            "edge": list(self.edge),
             "attributes": encode_value(attributes),
         }
-
-    @classmethod
-    def from_dict(cls, tracks: Tracks, d: dict[str, Any]) -> AddEdge:
-        """Apply the action described by a dict from ``to_dict``."""
-        source, target = d["edge"]
-        return cls(tracks, (source, target), decode_value(d["attributes"]))
 
     def _apply(self) -> None:
         """
@@ -129,7 +123,7 @@ class DeleteEdge(BasicAction):
             ValueError: If the edge does not exist on the graph
         """
         super().__init__(tracks)
-        self.edge = edge
+        self.edge = (int(edge[0]), int(edge[1]))
         if not self.tracks.graph_solution.has_edge(*self.edge):
             raise ValueError(f"Edge {self.edge} not in the graph, and cannot be removed")
 
@@ -145,16 +139,6 @@ class DeleteEdge(BasicAction):
     def inverse(self) -> BasicAction:
         """Restore edge and their attributes"""
         return AddEdge(self.tracks, self.edge, attributes=self.attributes)
-
-    def to_dict(self) -> dict[str, Any]:
-        """The action as a JSON-ready dict for the history log."""
-        return {"a": "DeleteEdge", "edge": [int(n) for n in self.edge]}
-
-    @classmethod
-    def from_dict(cls, tracks: Tracks, d: dict[str, Any]) -> DeleteEdge:
-        """Apply the action described by a dict from ``to_dict``."""
-        source, target = d["edge"]
-        return cls(tracks, (source, target))
 
     def _apply(self) -> None:
         """Soft-delete the edge: flag solution=False in the full graph and remove it

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import functools
 import inspect
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from typing_extensions import override
+
+from .serialization import decode_value, encode_value
 
 if TYPE_CHECKING:
     from funtracks.data_model import Tracks
@@ -54,22 +56,25 @@ class BasicAction(Action):
         """The action as a JSON-ready dict for the history log.
 
         The dict holds the class name under ``"a"`` and the constructor arguments
-        needed to apply the action again with ``from_dict``.
+        needed to apply the action again with ``from_dict``. Each argument is read
+        from the attribute of the same name, so an action that stores its arguments
+        that way needs no code of its own. Override this where the log differs from
+        the arguments (e.g. AddNode leaves out computed features).
 
         Raises:
             NotImplementedError: If this action is not logged (e.g. UpdateTrackIDs,
                 since track ids are recomputed on replay).
         """
-        raise NotImplementedError(f"{type(self).__name__} is not written to the log")
+        # The constructor arguments, without self and tracks
+        names = list(inspect.signature(type(self).__init__).parameters)[2:]
+        arguments = {name: encode_value(getattr(self, name)) for name in names}
+        return {"a": type(self).__name__, **arguments}
 
     @classmethod
-    def from_dict(cls, tracks: Tracks, d: dict[str, Any]) -> BasicAction:
-        """Apply the action described by a dict from ``to_dict`` to the tracks.
-
-        Raises:
-            NotImplementedError: If this action is not logged.
-        """
-        raise NotImplementedError(f"{cls.__name__} is not read from the log")
+    def from_dict(cls, tracks: Tracks, d: dict[str, Any]) -> Self:
+        """Apply the action described by a dict from ``to_dict`` to the tracks."""
+        arguments = {key: decode_value(value) for key, value in d.items() if key != "a"}
+        return cls(tracks, **arguments)
 
 
 class ActionGroup(Action):

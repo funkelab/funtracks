@@ -83,8 +83,8 @@ def test_other_values_round_trip():
 
 
 def test_every_basic_action_is_loggable():
-    """A new basic action needs to_dict, from_dict and a registry entry, or the
-    history log cannot record or replay it. The exceptions: UpdateTrackIDs (not
+    """A new basic action needs a registry entry and a round trip case in ACTIONS,
+    or the history log cannot replay it. The exceptions: UpdateTrackIDs (not
     logged) and the deprecated UpdateNodeAttrs (logs as its parent)."""
 
     def subclasses(cls):
@@ -93,11 +93,9 @@ def test_every_basic_action_is_loggable():
             yield from subclasses(sub)
 
     exceptions = {UpdateTrackIDs, UpdateNodeAttrs}
-    actions = [cls for cls in subclasses(BasicAction) if cls not in exceptions]
-    for cls in actions:
-        assert "to_dict" in cls.__dict__, f"{cls.__name__} has no to_dict"
-        assert "from_dict" in cls.__dict__, f"{cls.__name__} has no from_dict"
-    assert set(action_registry()) == {cls.__name__ for cls in actions}
+    actions = {cls.__name__ for cls in subclasses(BasicAction) if cls not in exceptions}
+    assert set(action_registry()) == actions
+    assert {name.split("_")[0] for name in ACTIONS} == actions
     with pytest.raises(ValueError, match="Unknown action"):
         action_from_dict(None, {"a": "UpdateTrackIDs"})
 

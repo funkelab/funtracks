@@ -192,15 +192,6 @@ class DeleteNode(BasicAction):
         """Invert this action to re-add the node with its saved attributes."""
         return AddNode(self.tracks, self.node, self.attributes)
 
-    def to_dict(self) -> dict[str, Any]:
-        """The action as a JSON-ready dict for the history log."""
-        return {"a": "DeleteNode", "node": self.node}
-
-    @classmethod
-    def from_dict(cls, tracks: Tracks, d: dict[str, Any]) -> DeleteNode:
-        """Apply the action described by a dict from ``to_dict``."""
-        return cls(tracks, d["node"])
-
     def _apply(self) -> None:
         """Soft-delete the node: flag solution=False in the full graph and remove it
         from the solution view only. The node (and its topology) is preserved in

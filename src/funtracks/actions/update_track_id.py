@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 from ._base import BasicAction
 
 if TYPE_CHECKING:
+    from typing import Any
+
     from funtracks.data_model import Tracks
     from funtracks.data_model.tracks import Node
 
@@ -58,6 +60,10 @@ class UpdateTrackIDs(BasicAction):
             self.old_tracklet_id,
             self.old_lineage_id,
         )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Not logged: replay recomputes track ids from the edges."""
+        raise NotImplementedError("UpdateTrackIDs is not written to the log")
 
     def _apply(self) -> None:
         """Assign new track IDs to the track starting with start_node.
