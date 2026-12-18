@@ -7,19 +7,22 @@ from funtracks.actions import (
 from funtracks.features import Feature
 
 
-@pytest.mark.parametrize("ndim", [3, 4])
-def test_update_node_attrs(get_tracks, ndim, recwarn):
-    tracks = get_tracks(ndim=ndim, with_seg=True, prefill_track_ids=True)
-    node = 1
-
-    new_feature = Feature(
+def _score_feature() -> Feature:
+    return Feature(
         feature_type="node",
         value_type="float",
         num_values=1,
         display_name="Score",
         default_value=None,
     )
-    tracks.add_feature("score", new_feature)
+
+
+@pytest.mark.parametrize("ndim", [3, 4])
+def test_update_node_attrs(get_tracks, ndim, recwarn):
+    tracks = get_tracks(ndim=ndim, with_seg=True, prefill_track_ids=True)
+    node = 1
+
+    tracks.add_feature("score", _score_feature())
 
     action = UpdateNodeAttrs(tracks, node, {"score": 1.0})
     assert tracks.get_node_attr(node, "score") == 1.0
@@ -42,14 +45,7 @@ def test_update_nodes_attrs(get_tracks, ndim):
     tracks = get_tracks(ndim=ndim, with_seg=True, prefill_track_ids=True)
     nodes = [1, 2]
 
-    new_feature = Feature(
-        feature_type="node",
-        value_type="float",
-        num_values=1,
-        display_name="Score",
-        default_value=None,
-    )
-    tracks.add_feature("score", new_feature)
+    tracks.add_feature("score", _score_feature())
     # Give the nodes different previous values for the inverse to restore
     UpdateNodesAttrs(tracks, [1], {"score": [0.5]})
 

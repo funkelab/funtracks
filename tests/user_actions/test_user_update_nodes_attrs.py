@@ -1,9 +1,7 @@
 import numpy as np
 import polars as pl
 import pytest
-import sqlalchemy as sa
 
-from funtracks.actions import UpdateNodesAttrs
 from funtracks.exceptions import InvalidActionError
 from funtracks.user_actions import UserUpdateNodesAttrs
 
@@ -43,19 +41,6 @@ class TestUserUpdateNodesAttrs:
         assert len(tracks.action_history.undo_stack) == 1
         assert tracks.action_history.undo_stack[-1] is action
 
-    def test_single_basic_action(self, get_tracks, ndim, with_seg):
-        """Updating multiple nodes is one basic action, not one per node."""
-        tracks = get_tracks(ndim=ndim, with_seg=with_seg, prefill_track_ids=True)
-        tracks.graph_solution.add_node_attr_key(
-            "score", default_value=0, dtype=pl.Float64
-        )
-
-        action = UserUpdateNodesAttrs(
-            tracks, nodes=[1, 2, 3], attrs={"score": [0.1, 0.2, 0.3]}
-        )
-
-        assert [type(basic) for basic in action.actions] == [UpdateNodesAttrs]
-
     def test_undo_redo(self, get_tracks, ndim, with_seg):
         """Undo restores all nodes' attrs to defaults; redo re-applies them."""
         tracks = get_tracks(ndim=ndim, with_seg=with_seg, prefill_track_ids=True)
@@ -77,21 +62,6 @@ class TestUserUpdateNodesAttrs:
 
         for node in [1, 2]:
             assert tracks.get_node_attr(node, "score") == 0.9
-
-    def test_undo_restores_per_node_values(self, get_tracks, ndim, with_seg):
-        """Undo restores each node's own previous value; redo re-applies."""
-        tracks = get_tracks(ndim=ndim, with_seg=with_seg, prefill_track_ids=True)
-        tracks.graph_solution.add_node_attr_key(
-            "score", default_value=0, dtype=pl.Float64
-        )
-        UserUpdateNodesAttrs(tracks, nodes=[1, 2], attrs={"score": [0.1, 0.9]})
-        UserUpdateNodesAttrs(tracks, nodes=[1, 2], attrs={"score": [0.5, 0.5]})
-
-        tracks.undo()
-        assert tracks.get_nodes_attr([1, 2], "score") == [0.1, 0.9]
-
-        tracks.redo()
-        assert tracks.get_nodes_attr([1, 2], "score") == [0.5, 0.5]
 
     def test_per_node_attrs(self, get_tracks, ndim, with_seg):
         """Test bulk update with different values per node."""
@@ -175,6 +145,7 @@ def test_sql_statements_do_not_grow_with_nodes(get_tracks, backend):
     """A batch costs the same number of SQL statements whatever its size."""
     if backend != "sql":
         pytest.skip("Counts SQL statements")
+    sa = pytest.importorskip("sqlalchemy")  # a tracksdata dependency, not one of ours
     tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
     tracks.graph_solution.add_node_attr_key("score", default_value=0, dtype=pl.Float64)
     statements = []

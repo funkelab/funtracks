@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 class UserUpdateNodesAttrs(ActionGroup):
     """Update attributes on multiple nodes in a single action.
 
-    Wraps one basic UpdateNodesAttrs, so that the backend is read and written, and
-    history and refresh are handled, once for the entire batch rather than per-node.
+    Applies one basic UpdateNodesAttrs, so the graph is read and written once for the
+    entire batch, and history and refresh are handled once, rather than per-node.
 
     Args:
         tracks: The tracks to update node attributes for.

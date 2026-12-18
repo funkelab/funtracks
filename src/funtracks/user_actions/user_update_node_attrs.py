@@ -53,7 +53,6 @@ class UserUpdateNodeAttrs(ActionGroup):
         super().__init__(tracks, actions=[])
         self.tracks: Tracks  # Narrow type from base class
 
-        # Call the basic UpdateNodesAttrs action, for the one node
         self.actions.append(
             UpdateNodesAttrs(
                 tracks, [node], {attr: [value] for attr, value in attrs.items()}
