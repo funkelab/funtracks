@@ -257,7 +257,7 @@ def test_subgroup_export_is_still_marked_as_funtracks(get_tracks, tmp_path):
     ],
 )
 def test_metadata_scale_with_or_without_time_entry(stored_scale, expected):
-    """Some writers (e.g. geffneration) store the tracksdata ``scale`` with the
+    """Some writers store the tracksdata ``scale`` with the
     time axis first. Tracks keeps no time scale, so that entry is dropped
     instead of producing a scale one entry too long."""
     store, _ = create_mock_geff(
