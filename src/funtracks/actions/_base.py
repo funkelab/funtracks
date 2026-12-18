@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, Any
+import inspect
+from typing import TYPE_CHECKING, Any, Self
 
 from typing_extensions import override
+
+from .serialization import decode_value, encode_value
 
 if TYPE_CHECKING:
     from funtracks.data_model import Tracks
@@ -48,6 +51,25 @@ class BasicAction(Action):
     BasicActions are the primitive operations that annotators listen to and respond to.
     Examples: AddNode, DeleteEdge, UpdateNodeSeg, etc.
     """
+
+    def to_dict(self) -> dict[str, Any]:
+        """The action as a JSON-ready dict for the history log.
+
+        The dict holds the class name under ``"a"`` and the constructor arguments
+        needed to apply the action again with ``from_dict``. Each argument is read
+        from the attribute of the same name, so an action that stores its arguments
+        that way needs no code of its own.
+        """
+        # The constructor arguments, without self and tracks
+        names = list(inspect.signature(type(self).__init__).parameters)[2:]
+        arguments = {name: encode_value(getattr(self, name)) for name in names}
+        return {"a": type(self).__name__, **arguments}
+
+    @classmethod
+    def from_dict(cls, tracks: Tracks, d: dict[str, Any]) -> Self:
+        """Apply the action described by a dict from ``to_dict`` to the tracks."""
+        arguments = {key: decode_value(value) for key, value in d.items() if key != "a"}
+        return cls(tracks, **arguments)
 
 
 class ActionGroup(Action):

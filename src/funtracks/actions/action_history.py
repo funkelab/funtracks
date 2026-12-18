@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from psygnal import Signal
+
 if TYPE_CHECKING:
     from ._base import Action
 
@@ -12,7 +14,15 @@ class ActionHistory:
     Essentially, if you go back and change something after undo-ing, you can always get
     back to every state if you undo far enough (instead of throwing out
     the undone actions)
+
+    Signals:
+        history_event (str, Action): Emitted as ``(kind, action)`` after the history
+            changed. ``kind`` is ``"commit"`` (a new action was added), ``"undo"`` or
+            ``"redo"``, and ``action`` is the entry in ``undo_stack`` that was added,
+            undone or redone.
     """
+
+    history_event = Signal(str, object)
 
     def __init__(self) -> None:
         self.undo_stack: list[Action] = []  # list of actions that can be undone
@@ -33,6 +43,7 @@ class ActionHistory:
             self.undo_stack.extend(self.redo_stack)
             self.redo_stack = []
         self.undo_stack.append(action)
+        self.history_event.emit("commit", action)
 
     def undo(self) -> bool:
         """Undo the last performed action
@@ -47,6 +58,7 @@ class ActionHistory:
             action = self.undo_stack[self._undo_pointer]
             inverse = action.inverse()
             self.redo_stack.append(inverse)
+            self.history_event.emit("undo", action)
             return True
 
     def redo(self) -> bool:
@@ -63,4 +75,5 @@ class ActionHistory:
             # apply the inverse but don't save it
             # (the original is already on the undo stack)
             action.inverse()
+            self.history_event.emit("redo", self.undo_stack[self._undo_pointer])
             return True

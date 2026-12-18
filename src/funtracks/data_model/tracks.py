@@ -74,6 +74,8 @@ class Tracks:
 
     refresh = Signal(object)
     action_applied = Signal(object)
+    # Emitted as (feature_keys, enabled) by enable_features and disable_features
+    features_toggled = Signal(object, bool)
 
     def __init__(
         self,
@@ -1050,6 +1052,7 @@ class Tracks:
         # Compute the features if requested
         if recompute:
             self.annotators.compute(feature_keys)
+        self.features_toggled.emit(feature_keys, True)
 
     def disable_features(self, feature_keys: list[str]) -> None:
         """Disable multiple features from computation.
@@ -1069,6 +1072,7 @@ class Tracks:
         for key in feature_keys:
             if key in self.features:
                 self.delete_feature(key)
+        self.features_toggled.emit(feature_keys, False)
 
     def add_feature(self, key: str, feature: Feature) -> None:
         """Add a feature to the features dictionary and perform graph operations.

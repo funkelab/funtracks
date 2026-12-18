@@ -11,8 +11,9 @@ if TYPE_CHECKING:
     from funtracks.features import Feature
 
 # Column values: the node ids and their values, in the same order. Stored densely
-# (every node). If undo memory becomes a problem on large graphs, store only the
-# values that differ from the feature's default.
+# (every node), and undoing a DeleteFeature writes them all to the history log. If
+# memory or log size becomes a problem on large graphs, store only the values that
+# differ from the feature's default.
 FeatureValues = tuple[list[int], list[Any]]
 
 
