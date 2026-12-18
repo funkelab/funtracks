@@ -373,7 +373,20 @@ class GeffTracksBuilder(TracksBuilder):
         if self._is_legacy_funtracks_geff:
             return self._axes_scale()
         raw = self._graph_metadata_scale  # tracksdata's own convention: spatial-only
-        return [1.0, *(float(s) for s in raw)] if raw is not None else None
+        if raw is None:
+            return None
+        spatial = [float(s) for s in raw]
+        # Some writers put the time scale first, breaking the
+        # convention. Tracks keeps no time scale, so drop it when the length shows it.
+        ndim = self.ndim
+        pos_names = self.node_name_map.get("pos")
+        if ndim is None and self._shape is not None:
+            ndim = len(self._shape)
+        if ndim is None and isinstance(pos_names, list):
+            ndim = len(pos_names) + 1
+        if ndim is not None and len(spatial) == ndim:
+            spatial = spatial[1:]
+        return [1.0, *spatial]
 
     def construct_graph(
         self,
