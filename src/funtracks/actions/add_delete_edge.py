@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ._base import BasicAction
-from .serialization import derived_keys, encode_value
 
 if TYPE_CHECKING:
     from typing import Any
@@ -35,20 +34,6 @@ class AddEdge(BasicAction):
     def inverse(self) -> BasicAction:
         """Delete edges"""
         return DeleteEdge(self.tracks, self.edge)
-
-    def to_dict(self) -> dict[str, Any]:
-        """The action as a JSON-ready dict for the history log.
-
-        Features that annotators compute (e.g. iou) are left out, since replay
-        recomputes them.
-        """
-        left_out = derived_keys(self.tracks)
-        attributes = {k: v for k, v in self.attributes.items() if k not in left_out}
-        return {
-            "a": "AddEdge",
-            "edge": list(self.edge),
-            "attributes": encode_value(attributes),
-        }
 
     def _apply(self) -> None:
         """

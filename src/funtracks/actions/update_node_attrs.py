@@ -6,7 +6,7 @@ from warnings import warn
 import numpy as np
 
 from ._base import BasicAction
-from .serialization import derived_keys, encode_value
+from .serialization import encode_value
 
 if TYPE_CHECKING:
     from typing import Any
@@ -63,15 +63,12 @@ class UpdateNodesAttrs(BasicAction):
         """The action as a JSON-ready dict for the history log.
 
         Written out, since the attributes are stored as ``new_attrs`` and the
-        deprecated UpdateNodeAttrs logs as this action. Track ids are left out, since
-        replay recomputes them.
+        deprecated UpdateNodeAttrs logs as this action.
         """
-        left_out = derived_keys(self.tracks)
-        attrs = {k: v for k, v in self.new_attrs.items() if k not in left_out}
         return {
             "a": "UpdateNodesAttrs",
             "nodes": self.nodes,
-            "attrs": encode_value(attrs),
+            "attrs": encode_value(self.new_attrs),
         }
 
     def _apply(self) -> None:

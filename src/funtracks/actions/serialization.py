@@ -180,8 +180,8 @@ def _is_pixel_coordinates(value: Any) -> bool:
 def action_registry() -> dict[str, type[BasicAction]]:
     """The basic actions that can be written to and replayed from the log.
 
-    Keyed by class name. ``UpdateTrackIDs`` is deliberately not in it: track ids are
-    not logged, but recomputed from the edges on replay.
+    Keyed by class name. ``UpdateTrackIDs`` is deliberately not in it: replay
+    recomputes the track ids from the edges instead.
 
     Returns:
         dict[str, type[BasicAction]]: The loggable basic actions by name.
@@ -223,22 +223,3 @@ def action_from_dict(tracks: Tracks, d: dict[str, Any]) -> BasicAction:
     if name not in registry:
         raise ValueError(f"Unknown action {name!r} in history log")
     return registry[name].from_dict(tracks, d)
-
-
-def derived_keys(tracks: Tracks) -> set[str]:
-    """Attribute keys that are recomputed on replay and so are not logged.
-
-    These are the features computed by the registered annotators, which include the
-    tracklet and lineage ids.
-
-    Args:
-        tracks: The tracks the actions belong to.
-
-    Returns:
-        set[str]: The keys to leave out of logged attributes.
-    """
-    keys = set(tracks.annotators.all_features)
-    for key in (tracks.features.tracklet_key, tracks.features.lineage_key):
-        if key is not None:
-            keys.add(key)
-    return keys

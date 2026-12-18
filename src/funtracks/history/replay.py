@@ -74,9 +74,9 @@ def replay(
 
     The tracks should be the log's baseline: the graph state when the log started.
     The basic actions of every ``action``, ``partial``, ``undo`` and ``redo`` line are
-    applied in order; other lines are skipped. Track ids are not logged, so they are
-    recomputed from the edges at the end: the result has the same tracks as the
-    session, possibly with different id numbers.
+    applied in order; other lines are skipped. Changes to track ids are not logged,
+    so all track ids are recomputed from the edges at the end: the result has the
+    same tracks as the session, possibly with different id numbers.
 
     The replayed edits are not added to the undo history. Don't replay onto tracks
     that have a ``HistoryRecorder`` attached: it would log the replayed steps as

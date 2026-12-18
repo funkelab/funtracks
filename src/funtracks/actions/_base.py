@@ -58,8 +58,7 @@ class BasicAction(Action):
         The dict holds the class name under ``"a"`` and the constructor arguments
         needed to apply the action again with ``from_dict``. Each argument is read
         from the attribute of the same name, so an action that stores its arguments
-        that way needs no code of its own. Override this where the log differs from
-        the arguments (e.g. AddNode leaves out computed features).
+        that way needs no code of its own.
 
         Raises:
             NotImplementedError: If this action is not logged (e.g. UpdateTrackIDs,

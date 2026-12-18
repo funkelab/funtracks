@@ -67,14 +67,15 @@ Each entry of `basic` is `{"a": "<class name>", ...}` with the action's argument
 value per node), `UpdateNodeSeg` (`node`, `mask`, `added`, `mask_key`), `AddFeature`
 (`key`, `feature`, `values`) and `DeleteFeature` (`key`).
 
-Features that annotators compute (area, iou, ...) are left out of `attributes`: replay
-recomputes them. Values of a custom annotator's features are therefore only reproduced
-if the same annotator is registered when replaying.
+`attributes` is logged as it was passed to the action, so it can hold values that
+replay does not rely on: features that annotators compute (area, iou, ...) are computed
+again, and track ids are renumbered at the end.
 
 ### Track ids
 
-Track ids are never logged. Replay recomputes them from the edges at the end, so the
-result has the same tracks as the session, possibly with different id numbers.
+Changes to track ids are not logged, and the track ids in an `AddNode` are only a
+starting value. Replay recomputes all of them from the edges at the end, so the result
+has the same tracks as the session, possibly with different id numbers.
 
 ### Values
 

@@ -192,11 +192,7 @@ def test_deprecated_update_node_attrs_logs_as_bulk(get_tracks):
     }
 
 
-def test_track_ids_are_not_logged(get_tracks):
+def test_track_id_updates_are_not_logged(get_tracks):
     tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
-    key = tracks.features.tracklet_key
-    action = DeleteNode(tracks, 6)
-    assert key in action.attributes
-    assert key not in action.inverse().to_dict()["attributes"]
     with pytest.raises(NotImplementedError):
         UpdateTrackIDs(tracks, 5, 99).to_dict()
