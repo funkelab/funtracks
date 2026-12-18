@@ -291,6 +291,15 @@ class GeffTracksBuilder(TracksBuilder):
         # Fall back to fuzzy matching when axes metadata is absent or incomplete
         return super().infer_node_name_map()
 
+    def _expected_ndim(self) -> int | None:
+        """Number of graph dimensions (time included), or None if not yet known."""
+        if self.ndim is not None:
+            return self.ndim
+        if self._shape is not None:
+            return len(self._shape)
+        pos_names = self.node_name_map.get("pos")
+        return len(pos_names) + 1 if isinstance(pos_names, list) else None
+
     def _axes_scale(self) -> list[float] | None:
         """Derive the per-dimension scale declared in the geff axes metadata.
 
@@ -328,9 +337,7 @@ class GeffTracksBuilder(TracksBuilder):
 
         # Only trust the result if it covers exactly the graph's dimensions,
         # otherwise Tracks would reject the mismatched length.
-        expected_ndim = self.ndim
-        if expected_ndim is None and isinstance(pos_names, list):
-            expected_ndim = len(pos_names) + 1
+        expected_ndim = self._expected_ndim()
         if expected_ndim is not None and len(ordered) != expected_ndim:
             return None
 
@@ -375,18 +382,11 @@ class GeffTracksBuilder(TracksBuilder):
         raw = self._graph_metadata_scale  # tracksdata's own convention: spatial-only
         if raw is None:
             return None
-        spatial = [float(s) for s in raw]
-        # Some writers put the time scale first, breaking the
-        # convention. Tracks keeps no time scale, so drop it when the length shows it.
-        ndim = self.ndim
-        pos_names = self.node_name_map.get("pos")
-        if ndim is None and self._shape is not None:
-            ndim = len(self._shape)
-        if ndim is None and isinstance(pos_names, list):
-            ndim = len(pos_names) + 1
-        if ndim is not None and len(spatial) == ndim:
-            spatial = spatial[1:]
-        return [1.0, *spatial]
+        scale = [float(s) for s in raw]
+        # Some writers put the time scale first; Tracks keeps none, so drop it.
+        if len(scale) == self._expected_ndim():
+            scale = scale[1:]
+        return [1.0, *scale]
 
     def construct_graph(
         self,
