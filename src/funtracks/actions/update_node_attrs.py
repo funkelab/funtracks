@@ -49,7 +49,7 @@ class UpdateNodesAttrs(BasicAction):
             attr: self.tracks.get_nodes_attr(self.nodes, attr) for attr in attrs
         }
         # Arrays are stored as lists, as Tracks._set_node_attr does for a single node
-        self.new_attrs = {
+        self.attrs = {
             attr: [list(v) if isinstance(v, np.ndarray) else v for v in values]
             for attr, values in attrs.items()
         }
@@ -59,21 +59,9 @@ class UpdateNodesAttrs(BasicAction):
         """Restore previous attributes"""
         return UpdateNodesAttrs(self.tracks, self.nodes, self.prev_attrs)
 
-    def to_dict(self) -> dict[str, Any]:
-        """The action as a JSON-ready dict for the history log.
-
-        Written out, since the attributes are stored as ``new_attrs`` and the
-        deprecated UpdateNodeAttrs logs as this action.
-        """
-        return {
-            "a": "UpdateNodesAttrs",
-            "nodes": self.nodes,
-            "attrs": encode_value(self.new_attrs),
-        }
-
     def _apply(self) -> None:
         """Set new attributes"""
-        self.tracks._set_nodes_attrs(self.nodes, self.new_attrs)
+        self.tracks._set_nodes_attrs(self.nodes, self.attrs)
         self.tracks.notify_annotators(self)
 
 
@@ -107,3 +95,12 @@ class UpdateNodeAttrs(UpdateNodesAttrs):
             stacklevel=2,
         )
         super().__init__(tracks, [node], {attr: [value] for attr, value in attrs.items()})
+
+    # TODO: delete together with this deprecated class
+    def to_dict(self) -> dict[str, Any]:
+        """Logged as the UpdateNodesAttrs it wraps: its arguments differ."""
+        return {
+            "a": "UpdateNodesAttrs",
+            "nodes": self.nodes,
+            "attrs": encode_value(self.attrs),
+        }
