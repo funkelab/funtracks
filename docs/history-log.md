@@ -20,21 +20,46 @@ replay(fresh_tracks, "embryo.geff.history/session.jsonl")
 ```
 
 Replay onto tracks without a recorder attached; otherwise the replayed steps are logged
-again, as `partial` entries.
+again.
+
+## Replay
+
+To recover edits, load the baseline the log started from, replay, and save:
+
+```python
+from funtracks.history import read_log, replay
+from funtracks.import_export import import_from_geff, write_to_geff
+
+tracks = import_from_geff("embryo.geff")
+replay(tracks, "embryo.geff.history/session.jsonl")
+write_to_geff(tracks, "recovered.geff")
+```
+
+- **Chained logs** (one per save): replay them in order, or pass all their lines at
+  once: `replay(tracks, [line for log in logs for line in read_log(log)])`. Each log's
+  `previous_log` names the one before it.
+- **Stop early**: `until_seq=12` stops after the line with that `seq`.
+- **Baseline check**: replay raises `BaselineMismatchError` if the tracks are not the
+  log's baseline. `check_baseline=False` skips the check.
+- **Database logs** (`source` kind `sql`): the database is edited in place, so it
+  already holds the edits. Replaying onto it applies them twice; use these logs for
+  auditing only.
 
 ## What is recorded
 
 - Every user action, with the basic actions it applied (feature create/delete included).
 - Undo and redo, with the basic actions that ran.
+- Turning computed features on or off.
 - Annotator changes and save markers (written by the application).
 
-Not recorded: track ids, turning computed features on or off, scale, and UI state.
+Not recorded: changes to track ids, scale, and UI state.
 
 ## File semantics
 
 - One file is one session on one **baseline**: the graph state when the recorder was
   created. Replaying the file onto its baseline gives the state at the end of the session.
-- The file is only created at the first edit: a session without edits leaves no file.
+- The file is only created at the first edit or feature toggle: a session without
+  either leaves no file.
 - After a save, the application starts a new file whose baseline is the saved state; its
   `previous_log` points to the old file.
 - A file without `session_end` means the session crashed. A truncated last line (a crash
@@ -42,22 +67,24 @@ Not recorded: track ids, turning computed features on or off, scale, and UI stat
 
 ## Lines
 
-Every line has `v` (format version, `1`), `t` (wall-clock time, ISO 8601), `mono`
-(seconds since the session started, unaffected by clock changes) and `type`:
+Every line has `v` (format version, `1`), `t` (wall-clock time, ISO 8601) and `type`:
 
 | `type` | Replayed | Fields |
 |---|---|---|
 | `session_start` | baseline check | `annotator`, `versions`, `source`, `baseline`, `previous_log`, `extra` |
-| `action` | yes | `seq`, `name` (user action), `params` (summary for humans), `basic` |
-| `partial` | yes | as `action`, plus `error` and `rolled_back`; written when changes were made outside a completed action, which points at a bug |
-| `undo` / `redo` | yes | `seq`, `of` (the `seq` undone or redone, `null` if from before this log), `basic` |
+| `action` | yes | `seq`, `name` (user action), `basic` |
+| `undo` / `redo` | yes | `seq`, `basic` |
+| `features` | yes | `seq`, `enabled`, `keys` (the computed features switched on or off), `basic` |
 | `annotator` | no | `annotator` |
 | `save` | no | `path`, `next_log` |
 | `session_end` | no | — |
 
 `source` is `{"kind", "path"}`, with kind `geff`, `sql`, `csv`, `other` or `none` (no file).
 
-Replay applies the `basic` lists in order and ignores `params`.
+Replay applies the `basic` lists in order. `basic` holds the basic actions applied since
+the previous line, so it also picks up any that ran outside a user action, e.g. those of
+a user action that failed and was rolled back. If the session ends with some left, they
+are written as an `action` line with `name` `null`.
 
 ### Basic actions
 
@@ -79,29 +106,12 @@ has the same tracks as the session, possibly with different id numbers.
 
 ### Values
 
-numpy arrays are tagged so they decode with their dtype: `{"__a__": [...], "dtype": ...}`
-for short 1-D arrays, `{"__nd__": {...}}` (compressed bytes) otherwise. Masks are written
-as `{"__mask__": {"bbox", "shape", "bits"}}`.
+numpy arrays are written as `{"__a__": [...], "dtype": ...}`, so they decode with their
+dtype. Masks are written as `{"__mask__": {"bbox", "shape", "bits"}}`.
 
 ### Baseline and versions
 
 `baseline` holds `n_nodes`, `n_edges`, `max_node_id` and a SHA-256 `digest` of the
-solution's node ids and edges, which replay checks, plus `n_nodes_full` / `n_edges_full`
-for information. `versions` records each package's version and, for editable or git
-installs, the exact commit and whether the checkout had uncommitted changes.
-
-## Command line
-
-```bash
-# Recover edits: replay logs onto the baseline geff and save the result
-funtracks history replay LOG [LOG ...] --base BASE.geff --out OUT.geff [--follow] [--until SEQ] [--force]
-
-# Who did what, and how long they were active
-funtracks history summary LOG [LOG ...] [--idle-gap 120] [--csv OUT.csv]
-
-# Check that a log reproduces a saved result
-funtracks history verify LOG --base BASE.geff --against EXPECTED.geff
-```
-
-`--follow` also replays the earlier logs of the chain; `--until` refers to a `seq` in the last log. Logs recorded on a database (`.db`)
-cannot be replayed yet: the database is edited in place, so they are for auditing only.
+solution's node ids and edges; replay checks all four. `versions` records each
+package's version and, for editable or git installs, the exact commit and whether the
+checkout had uncommitted changes.

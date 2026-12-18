@@ -74,12 +74,8 @@ class Tracks:
 
     refresh = Signal(object)
     action_applied = Signal(object)
-    # Emitted by the ActionGroup wrapper for top-level user actions only (not for
-    # user actions nested in another one): when one starts, and when one raises.
-    # user_action_failed carries (group, exception, rolled_back); rolled_back is
-    # False when the action was already in the undo history.
-    user_action_started = Signal(object)
-    user_action_failed = Signal(object, object, bool)
+    # Emitted as (feature_keys, enabled) by enable_features and disable_features
+    features_toggled = Signal(object, bool)
 
     def __init__(
         self,
@@ -162,8 +158,6 @@ class Tracks:
         # Highest node id handed out so far, filled in on first use by
         # get_next_node_id and kept up to date from there.
         self._max_node_id: int | None = None
-        # How many user actions are running, nested ones included (see ActionGroup)
-        self._user_action_depth = 0
         if _segmentation is not None:
             # Reuse provided segmentation instance (internal use only)
             self.segmentation = _segmentation
@@ -1058,6 +1052,7 @@ class Tracks:
         # Compute the features if requested
         if recompute:
             self.annotators.compute(feature_keys)
+        self.features_toggled.emit(feature_keys, True)
 
     def disable_features(self, feature_keys: list[str]) -> None:
         """Disable multiple features from computation.
@@ -1077,6 +1072,7 @@ class Tracks:
         for key in feature_keys:
             if key in self.features:
                 self.delete_feature(key)
+        self.features_toggled.emit(feature_keys, False)
 
     def add_feature(self, key: str, feature: Feature) -> None:
         """Add a feature to the features dictionary and perform graph operations.

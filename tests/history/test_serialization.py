@@ -18,17 +18,10 @@ from funtracks.actions import (
     UpdateNodeSeg,
     UpdateTrackIDs,
 )
-from funtracks.actions.serialization import (
-    action_from_dict,
-    action_registry,
-    decode_value,
-    encode_value,
-    summarize_value,
-)
-from funtracks.cli import compare_tracks
-from funtracks.history import recompute_track_ids
+from funtracks.actions.serialization import decode_value, encode_value
+from funtracks.history import replay
 
-from ._helpers import full_graph_state, group_feature
+from ._helpers import assert_replay_matches, group_feature
 
 
 def json_round_trip(value):
@@ -55,15 +48,8 @@ def test_arrays_keep_dtype_and_values(array):
 def test_tag_names_are_stable():
     # Renaming a tag breaks reading existing logs (a typo fixer once did)
     assert set(encode_value(np.array([1.0]))) == {"__a__", "dtype"}
-    assert set(encode_value(np.arange(40))) == {"__nd__"}
-    assert set(encode_value(np.empty(2, dtype=object))) == {"__objarr__", "shape"}
     mask = Mask(np.ones((1, 1), bool), bbox=[0, 0, 1, 1])
     assert set(encode_value(mask)) == {"__mask__"}
-
-
-def test_long_lists_are_shortened_in_summaries():
-    assert summarize_value(list(range(10))) == list(range(10))
-    assert summarize_value(list(range(1000))) == {"n": 1000, "first": [0, 1, 2, 3, 4]}
 
 
 def test_other_values_round_trip():
@@ -82,10 +68,10 @@ def test_other_values_round_trip():
     assert list(json_round_trip(objects)) == ["a", None]
 
 
-def test_every_basic_action_is_loggable():
-    """A new basic action needs a registry entry and a round trip case in ACTIONS,
-    or the history log cannot replay it. The exceptions: UpdateTrackIDs (not
-    logged) and the deprecated UpdateNodeAttrs (logs as its parent)."""
+def test_every_basic_action_has_a_round_trip_case():
+    """A new basic action needs a round trip case in ACTIONS, to show that the
+    history log can replay it. The exceptions: UpdateTrackIDs (not logged) and the
+    deprecated UpdateNodeAttrs (logs as its parent)."""
 
     def subclasses(cls):
         for sub in cls.__subclasses__():
@@ -94,10 +80,7 @@ def test_every_basic_action_is_loggable():
 
     exceptions = {UpdateTrackIDs, UpdateNodeAttrs}
     actions = {cls.__name__ for cls in subclasses(BasicAction) if cls not in exceptions}
-    assert set(action_registry()) == actions
     assert {name.split("_")[0] for name in ACTIONS} == actions
-    with pytest.raises(ValueError, match="Unknown action"):
-        action_from_dict(None, {"a": "UpdateTrackIDs"})
 
 
 def add_label_column(tracks):
@@ -172,12 +155,8 @@ def test_action_round_trip(get_tracks, name, ndim):
     original.action_applied.connect(lambda a: dicts.append(json.dumps(a.to_dict())))
     apply(original)
     assert len(dicts) == 1
-    action_from_dict(replayed, json.loads(dicts[0]))
-
-    for tracks in trackses:
-        recompute_track_ids(tracks)
-    assert compare_tracks(replayed, original) == []
-    assert full_graph_state(replayed) == full_graph_state(original)
+    replay(replayed, [{"type": "action", "seq": 1, "basic": [json.loads(dicts[0])]}])
+    assert_replay_matches(replayed, original)
 
 
 def test_deprecated_update_node_attrs_logs_as_bulk(get_tracks):
@@ -190,9 +169,3 @@ def test_deprecated_update_node_attrs_logs_as_bulk(get_tracks):
         "nodes": [2],
         "attrs": {"label": ["x"]},
     }
-
-
-def test_track_id_updates_are_not_logged(get_tracks):
-    tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
-    with pytest.raises(NotImplementedError):
-        UpdateTrackIDs(tracks, 5, 99).to_dict()

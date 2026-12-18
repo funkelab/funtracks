@@ -5,12 +5,11 @@ from __future__ import annotations
 from collections import defaultdict
 
 import numpy as np
+from tracksdata.nodes import Mask
 
-from funtracks.cli import compare_tracks
 from funtracks.data_model import Tracks
 from funtracks.exceptions import InvalidActionError
 from funtracks.features import Feature
-from funtracks.history import recompute_track_ids
 from funtracks.user_actions import (
     UserAddEdge,
     UserAddFeature,
@@ -68,16 +67,73 @@ def full_graph_state(tracks: Tracks) -> tuple[dict, dict]:
     return nodes, edges
 
 
+def compare_tracks(a: Tracks, b: Tracks) -> list[str]:
+    """Differences between the solutions of two Tracks, as readable messages.
+
+    Compares node and edge sets, every node and edge attribute except track ids,
+    and the grouping of nodes into tracklets and lineages (track id numbers may
+    differ, the grouping may not).
+    """
+    differences = []
+    nodes_a = set(a.graph_solution.node_ids())
+    nodes_b = set(b.graph_solution.node_ids())
+    if nodes_a != nodes_b:
+        differences.append(f"nodes differ: {sorted(nodes_a ^ nodes_b)[:10]}")
+    edges_a = {tuple(e) for e in a.graph_solution.edge_list()}
+    edges_b = {tuple(e) for e in b.graph_solution.edge_list()}
+    if edges_a != edges_b:
+        differences.append(f"edges differ: {sorted(edges_a ^ edges_b)[:10]}")
+    if set(a.features) != set(b.features):
+        differences.append(
+            f"features differ: {sorted(set(a.features) ^ set(b.features))}"
+        )
+
+    track_keys = {a.features.tracklet_key, a.features.lineage_key}
+    for key in sorted(set(a.features.node_features) - track_keys):
+        if key not in b.features:
+            continue
+        for node in sorted(nodes_a & nodes_b):
+            if not _values_equal(a.get_node_attr(node, key), b.get_node_attr(node, key)):
+                differences.append(f"node {node}: {key!r} differs")
+    for key in sorted(a.features.edge_features):
+        if key not in b.features:
+            continue
+        for edge in sorted(edges_a & edges_b):
+            if not _values_equal(a.get_edge_attr(edge, key), b.get_edge_attr(edge, key)):
+                differences.append(f"edge {edge}: {key!r} differs")
+
+    for key in track_keys - {None}:
+        if partition(a, key) != partition(b, key):
+            differences.append(f"the grouping of nodes by {key!r} differs")
+    return differences
+
+
+def _values_equal(a, b) -> bool:
+    if isinstance(a, Mask) or isinstance(b, Mask):
+        if not (isinstance(a, Mask) and isinstance(b, Mask)):
+            return False
+        return bool(
+            np.array_equal(np.asarray(a.bbox), np.asarray(b.bbox))
+            and np.array_equal(a.mask, b.mask)
+        )
+    if isinstance(a, float) and isinstance(b, float):
+        return a == b or (np.isnan(a) and np.isnan(b))
+    try:
+        return bool(np.array_equal(np.asarray(a), np.asarray(b), equal_nan=True))
+    except TypeError:
+        return bool(np.array_equal(np.asarray(a), np.asarray(b)))
+
+
 def assert_live_track_ids_match_topology(tracks: Tracks) -> None:
     """The incrementally kept track ids group nodes like a fresh recompute does."""
     live = track_partitions(tracks)
-    recompute_track_ids(tracks)
+    tracks.track_annotator.compute()
     assert track_partitions(tracks) == live
 
 
 def assert_replay_matches(replayed: Tracks, session: Tracks) -> None:
     """The replayed tracks equal the session's, track id numbers aside."""
-    recompute_track_ids(session)
+    session.track_annotator.compute()
     assert compare_tracks(replayed, session) == []
     assert full_graph_state(replayed) == full_graph_state(session)
 

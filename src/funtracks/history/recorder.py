@@ -5,22 +5,20 @@ from __future__ import annotations
 import functools
 import json
 import logging
-import os
 import platform
-import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 
-from funtracks.actions import ActionGroup, BasicAction, UpdateTrackIDs
+from funtracks.actions import UpdateTrackIDs
 from funtracks.actions.serialization import encode_value
 
 from ._fingerprint import fingerprint
 from ._provenance import package_provenance
 
 if TYPE_CHECKING:
-    from funtracks.actions import Action
+    from funtracks.actions import Action, BasicAction
     from funtracks.data_model import Tracks
 
 logger = logging.getLogger(__name__)
@@ -38,11 +36,11 @@ def _guarded(method: Callable[..., None]) -> Callable[..., None]:
     """
 
     @functools.wraps(method)
-    def wrapper(self: HistoryRecorder, *args: Any) -> None:
+    def wrapper(self: HistoryRecorder, *args: Any, **kwargs: Any) -> None:
         if self.failed or self._closed:
             return
         try:
-            method(self, *args)
+            method(self, *args, **kwargs)
         except Exception:  # noqa: BLE001 -- recording must never break an edit
             self._fail()
 
@@ -55,20 +53,21 @@ class HistoryRecorder:
     One file holds one session on one baseline: the graph state when the recorder
     was created, identified by a fingerprint. Replaying the file onto that baseline
     gives the state at the end of the session. The file is only created at the first
-    edit, so a session without edits leaves no file. See the history log docs for the
-    format.
+    edit or feature toggle, so a session without either leaves no file. See the
+    history log docs for the format.
 
     Each user action is written as one ``action`` line with the basic actions it
     applied, undo and redo as ``undo`` / ``redo`` lines with the basic actions that
-    ran. Steps that no user action, undo or redo claimed (e.g. after an error) are
-    written as a ``partial`` line, so that the log holds every change.
+    ran. Switching computed features on or off is a ``features`` line. Basic actions
+    applied outside of a user action (e.g. by one that failed and was rolled back)
+    are written with the next line, so that the log holds every change.
 
     Recording never breaks editing: if anything in the recorder fails, it warns once,
     sets ``failed`` and stops recording.
 
     Args:
         tracks: The tracks to record.
-        path: The log file. Created (with its parent directories) at the first edit.
+        path: The log file. Created (with its parent directories) when first written.
         annotator: Who is editing, written with every session.
         source: Where the tracks came from, as ``{"kind": ..., "path": str | None}``
             with kind ``"geff"``, ``"sql"``, ``"csv"``, ``"other"`` or ``"none"``.
@@ -76,10 +75,6 @@ class HistoryRecorder:
             on top of funtracks and tracksdata (e.g. ``["napari-track-edit"]``).
         previous_log: The log of the session this one continues from, if any.
         extra: Free-form information for the session header.
-        digest: Whether to include the SHA-256 digest in the baseline fingerprint.
-        fsync: If True, fsync after every line, not just flush.
-
-    Failing to create or write the file never raises: it sets ``failed``.
     """
 
     def __init__(
@@ -92,24 +87,14 @@ class HistoryRecorder:
         provenance_packages: list[str] | None = None,
         previous_log: Path | str | None = None,
         extra: dict[str, Any] | None = None,
-        digest: bool = True,
-        fsync: bool = False,
     ):
         self.tracks = tracks
         self.path = Path(path)
         self.failed = False
         self._closed = False
-        self._fsync = fsync
-        self._start = time.monotonic()
+        # Basic actions applied since the last written line
         self._pending: list[dict[str, Any]] = []
         self._seq = 0
-        # seq of the line that created each entry of the undo stack, and of the undo
-        # line behind each entry of the redo stack, mirroring ActionHistory (GURQ).
-        # Entries from before this log started (e.g. after a save, which starts a
-        # new log but keeps the undo history) have no seq here: None.
-        history = tracks.action_history
-        self._seq_by_index: list[int | None] = [None] * len(history.undo_stack)
-        self._redo_seqs: list[int | None] = [None] * len(history.redo_stack)
 
         packages = [*_DEFAULT_PACKAGES, *(provenance_packages or [])]
         versions: dict[str, Any] = {name: package_provenance(name) for name in packages}
@@ -122,17 +107,14 @@ class HistoryRecorder:
             "annotator": annotator,
             "versions": versions,
             "source": source,
-            "baseline": fingerprint(tracks, digest=digest),
+            "baseline": fingerprint(tracks),
             "previous_log": str(previous_log) if previous_log is not None else None,
             "extra": extra or {},
         }
         self._session_start_time = datetime.now().astimezone()
         tracks.action_applied.connect(self._on_action_applied)
         tracks.action_history.history_event.connect(self._on_history_event)
-        tracks.user_action_started.connect(self._on_user_action_started)
-        tracks.user_action_failed.connect(self._on_user_action_failed)
-
-    # ---- public API ----
+        tracks.features_toggled.connect(self._on_features_toggled)
 
     def set_annotator(self, name: str) -> None:
         """Record that a different person continues editing from here on."""
@@ -140,35 +122,32 @@ class HistoryRecorder:
             # No edits yet: the session simply starts with this annotator
             self._session_start["annotator"] = name
         else:
-            self._write_guarded({"type": "annotator", "annotator": name})
+            self._write({"type": "annotator", "annotator": name})
 
     def mark_saved(self, path: Path | str, next_log: Path | str) -> None:
         """Record that the tracks were saved, and which log continues the session.
 
         Nothing is written if there were no edits.
         """
-        if self._file is None:
-            return
-        self._write_guarded(
-            {"type": "save", "path": str(path), "next_log": str(next_log)}
-        )
+        if self._file is not None:
+            self._write({"type": "save", "path": str(path), "next_log": str(next_log)})
 
     def close(self) -> None:
-        """Flush unclaimed steps, write ``session_end`` and stop recording.
+        """Write the remaining basic actions and ``session_end``, and stop recording.
 
         Safe to call more than once.
         """
         if self._closed:
             return
-        self._flush_orphans()
+        if self._pending:
+            self._write_steps("action", name=None)
         if self._file is not None:
-            self._write_guarded({"type": "session_end"})
+            self._write({"type": "session_end"})
         self._closed = True
         for signal, slot in (
             (self.tracks.action_applied, self._on_action_applied),
             (self.tracks.action_history.history_event, self._on_history_event),
-            (self.tracks.user_action_started, self._on_user_action_started),
-            (self.tracks.user_action_failed, self._on_user_action_failed),
+            (self.tracks.features_toggled, self._on_features_toggled),
         ):
             signal.disconnect(slot, missing_ok=True)
         if self._file is not None:
@@ -176,8 +155,6 @@ class HistoryRecorder:
                 self._file.close()
             except OSError:
                 self._fail()
-
-    # ---- signal handlers ----
 
     @_guarded
     def _on_action_applied(self, action: BasicAction) -> None:
@@ -188,114 +165,35 @@ class HistoryRecorder:
         self._pending.append(action.to_dict())
 
     @_guarded
-    def _on_user_action_started(self, group: ActionGroup) -> None:
-        self._flush_orphans()
-
-    @_guarded
-    def _on_user_action_failed(
-        self, group: ActionGroup, error: BaseException, rolled_back: bool
-    ) -> None:
-        if not rolled_back:
-            # Already committed: its action line was written, nothing to undo
-            logger.warning(
-                "%s raised after it was added to the undo history: %r",
-                type(group).__name__,
-                error,
-            )
-            return
-        if not self._pending:
-            # Failed before changing anything, e.g. an invalid edit: nothing to log
-            return
-        self._write_partial(
-            name=type(group).__name__,
-            params=group.to_summary(),
-            error=repr(error),
-            rolled_back=True,
-        )
-
-    @_guarded
-    def _on_history_event(self, kind: str, action: Action, index: int) -> None:
+    def _on_history_event(self, kind: str, action: Action) -> None:
         if kind == "commit":
-            seq = self._write_steps(
-                "action",
-                name=type(action).__name__,
-                params=action.to_summary() if isinstance(action, ActionGroup) else {},
-            )
-            # add_new_action moves the redo stack onto the undo stack first
-            self._seq_by_index.extend(self._redo_seqs)
-            self._redo_seqs = []
-            self._seq_by_index.append(seq)
-        elif kind == "undo":
-            seq = self._write_steps("undo", of=self._seq_by_index[index])
-            self._redo_seqs.append(seq)
-        elif kind == "redo":
-            self._write_steps("redo", of=self._seq_by_index[index])
-            self._redo_seqs.pop()
+            self._write_steps("action", name=type(action).__name__)
+        else:
+            self._write_steps(kind)
 
-    # ---- writing ----
+    @_guarded
+    def _on_features_toggled(self, keys: list[str], enabled: bool) -> None:
+        self._write_steps("features", enabled=enabled, keys=list(keys))
 
-    def _write_steps(self, line_type: str, **fields: Any) -> int:
-        """Write a line holding the pending steps, and return its seq."""
-        if self._file is None:
-            self._create_file()
+    def _write_steps(self, line_type: str, **fields: Any) -> None:
+        """Write a line holding the basic actions applied since the last one."""
         self._seq += 1
         self._write(
             {"type": line_type, "seq": self._seq, **fields, "basic": self._pending}
         )
         self._pending = []
-        return self._seq
-
-    def _write_partial(
-        self, name: str | None, params: dict, error: str | None, rolled_back: bool
-    ) -> None:
-        self._write_steps(
-            "partial", name=name, params=params, error=error, rolled_back=rolled_back
-        )
-        logger.warning(
-            "History log %s: %s changed the tracks without completing (error: %s). "
-            "This points at a bug; the changes are logged as a partial entry.",
-            self.path,
-            name or "an edit",
-            error,
-        )
 
     @_guarded
-    def _flush_orphans(self) -> None:
-        """Write steps that no user action, undo or redo claimed as a partial line."""
-        if self._pending:
-            self._write_partial(name=None, params={}, error=None, rolled_back=False)
-
-    def _write_guarded(self, line: dict[str, Any]) -> None:
-        if self.failed or self._closed:
-            return
-        try:
-            self._write(line)
-        except Exception:  # noqa: BLE001 -- recording must never break an edit
-            self._fail()
-
-    def _create_file(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._file = self.path.open("a", encoding="utf-8")
-        self._write(self._session_start, now=self._session_start_time, mono=0.0)
-
-    def _write(
-        self, line: dict[str, Any], now: datetime | None = None, mono: float | None = None
-    ) -> None:
-        assert self._file is not None
+    def _write(self, line: dict[str, Any], now: datetime | None = None) -> None:
+        if self._file is None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._file = self.path.open("a", encoding="utf-8")
+            self._write(self._session_start, now=self._session_start_time)
         now = now if now is not None else datetime.now().astimezone()
-        mono = mono if mono is not None else time.monotonic() - self._start
-        header = {
-            "v": LOG_VERSION,
-            "t": now.isoformat(timespec="milliseconds"),
-            "mono": round(mono, 3),
-        }
-        text = json.dumps(
-            {**header, **encode_value(line)}, allow_nan=True, separators=(",", ":")
-        )
+        header = {"v": LOG_VERSION, "t": now.isoformat(timespec="milliseconds")}
+        text = json.dumps({**header, **encode_value(line)}, separators=(",", ":"))
         self._file.write(text + "\n")
         self._file.flush()
-        if self._fsync:
-            os.fsync(self._file.fileno())
 
     def _fail(self) -> None:
         if not self.failed:

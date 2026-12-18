@@ -7,7 +7,8 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from funtracks.actions.serialization import action_from_dict
+from funtracks import actions
+from funtracks.actions import BasicAction
 
 from ._fingerprint import baseline_mismatches, fingerprint
 from .recorder import LOG_VERSION
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
     from funtracks.data_model import Tracks
 
 # Lines whose basic actions are applied on replay
-_REPLAYED_TYPES = ("action", "partial", "undo", "redo")
+_REPLAYED_TYPES = ("action", "undo", "redo", "features")
 
 
 class BaselineMismatchError(Exception):
@@ -58,9 +59,12 @@ def read_log(path: Path | str) -> Iterator[dict[str, Any]]:
         yield line
 
 
-def recompute_track_ids(tracks: Tracks) -> None:
-    """Recompute all tracklet and lineage ids from the solution's edges."""
-    tracks.track_annotator.compute()
+def _apply_basic(tracks: Tracks, d: dict[str, Any]) -> None:
+    """Apply one logged basic action, a dict from ``BasicAction.to_dict``."""
+    cls: type[BasicAction] | None = getattr(actions, str(d.get("a")), None)
+    if not (isinstance(cls, type) and issubclass(cls, BasicAction)):
+        raise ValueError(f"Unknown action {d.get('a')!r} in history log")
+    cls.from_dict(tracks, d)
 
 
 def replay(
@@ -73,14 +77,14 @@ def replay(
     """Apply the edits of a history log to the tracks.
 
     The tracks should be the log's baseline: the graph state when the log started.
-    The basic actions of every ``action``, ``partial``, ``undo`` and ``redo`` line are
-    applied in order; other lines are skipped. Changes to track ids are not logged,
-    so all track ids are recomputed from the edges at the end: the result has the
-    same tracks as the session, possibly with different id numbers.
+    The basic actions of every ``action``, ``undo``, ``redo`` and ``features`` line
+    are applied in order, and a ``features`` line then switches its features on or
+    off; other lines are skipped. Changes to track ids are not logged, so all track
+    ids are recomputed from the edges at the end: the result has the same tracks as
+    the session, possibly with different id numbers.
 
     The replayed edits are not added to the undo history. Don't replay onto tracks
-    that have a ``HistoryRecorder`` attached: it would log the replayed steps as
-    ``partial`` entries.
+    that have a ``HistoryRecorder`` attached: it would log the replayed steps again.
 
     Args:
         tracks: The tracks to apply the edits to.
@@ -105,8 +109,13 @@ def replay(
                 )
         elif line_type in _REPLAYED_TYPES:
             for basic in line["basic"]:
-                action_from_dict(tracks, basic)
+                _apply_basic(tracks, basic)
+            if line_type == "features":
+                toggle = (
+                    tracks.enable_features if line["enabled"] else tracks.disable_features
+                )
+                toggle(line["keys"])
             if until_seq is not None and line["seq"] >= until_seq:
                 break
-    recompute_track_ids(tracks)
+    tracks.track_annotator.compute()
     tracks.refresh.emit()

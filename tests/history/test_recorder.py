@@ -43,31 +43,13 @@ def test_session_lines(get_tracks, tmp_path):
     assert start["extra"] == {"note": 1}
     assert set(start["versions"]) >= {"funtracks", "tracksdata", "python"}
     assert action["name"] == "UserDeleteEdge"
-    assert action["params"] == {"edge": [3, 4]}
     assert action["basic"] == [{"a": "DeleteEdge", "edge": [3, 4]}]
-    assert (undo["of"], redo["of"]) == (action["seq"], action["seq"])
+    assert [b["a"] for b in undo["basic"]] == ["AddEdge"]
+    assert redo["basic"] == action["basic"]
     assert all(line["v"] == 1 for line in lines)
 
 
-def test_gurq_of(get_tracks, tmp_path):
-    """After undo, undo, redo and a new action, undo walks back through the inverses."""
-    tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
-    log = tmp_path / "log.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
-    UserDeleteEdge(tracks, (3, 4))  # seq 1
-    UserDeleteEdge(tracks, (4, 5))  # seq 2
-    tracks.undo()  # seq 3, of 2
-    tracks.undo()  # seq 4, of 1
-    tracks.redo()  # seq 5, of 1
-    UserDeleteEdge(tracks, (1, 2))  # seq 6; the undo of seq 2 moves onto the stack
-    tracks.undo()  # undoes seq 6
-    tracks.undo()  # undoes the inverse written as seq 3
-    recorder.close()
-    ofs = [line["of"] for line in lines_of(log, "undo", "redo")]
-    assert ofs == [2, 1, 1, 6, 3]
-
-
-def test_failed_action_is_logged_as_partial(get_tracks, tmp_path, monkeypatch, caplog):
+def test_rolled_back_action_is_logged(get_tracks, tmp_path, monkeypatch):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     baseline = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
@@ -81,17 +63,15 @@ def test_failed_action_is_logged_as_partial(get_tracks, tmp_path, monkeypatch, c
         original(self, tracks, edge)
 
     monkeypatch.setattr(DeleteEdge, "__init__", fail_on_second_edge)
-    with caplog.at_level(logging.WARNING), pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError):
         UserDeleteNode(tracks, 4)  # deletes (3, 4), then fails on (4, 5)
     monkeypatch.setattr(DeleteEdge, "__init__", original)
     recorder.close()
 
-    (partial,) = lines_of(log, "partial")
-    assert partial["name"] == "UserDeleteNode"
-    assert partial["rolled_back"] is True
-    assert "injected" in partial["error"]
-    assert [b["a"] for b in partial["basic"]] == ["DeleteEdge", "AddEdge"]
-    assert "partial" in caplog.text
+    # What it applied and its rollback, written at close as there was no next line
+    (line,) = lines_of(log, "action")
+    assert line["name"] is None
+    assert [b["a"] for b in line["basic"]] == ["DeleteEdge", "AddEdge"]
     replay(baseline, log)
     assert_replay_matches(baseline, tracks)
 
@@ -118,7 +98,6 @@ def test_file_is_created_at_first_edit(get_tracks, tmp_path):
     lines = lines_of(log)
     assert [line["type"] for line in lines] == ["session_start", "action", "session_end"]
     assert lines[0]["annotator"] == "other"
-    assert lines[0]["mono"] == 0.0
 
 
 def test_error_after_commit_keeps_action_line(get_tracks, tmp_path):
@@ -141,26 +120,39 @@ def test_error_after_commit_keeps_action_line(get_tracks, tmp_path):
     ]
 
 
-def test_unclaimed_steps_are_flushed_before_next_action(get_tracks, tmp_path):
+def test_unclaimed_steps_are_written_with_the_next_line(get_tracks, tmp_path):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
     recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
     DeleteEdge(tracks, (1, 2))  # a basic action outside any user action
     UserDeleteEdge(tracks, (3, 4))
     recorder.close()
-    partial, action = lines_of(log, "partial", "action")
-    assert partial["basic"] == [{"a": "DeleteEdge", "edge": [1, 2]}]
-    assert action["basic"] == [{"a": "DeleteEdge", "edge": [3, 4]}]
+    (action,) = lines_of(log, "action")
+    assert action["basic"] == [
+        {"a": "DeleteEdge", "edge": [1, 2]},
+        {"a": "DeleteEdge", "edge": [3, 4]},
+    ]
 
 
-def test_feature_toggles_are_not_logged(get_tracks, tmp_path):
+def test_feature_toggles_are_replayed(get_tracks, tmp_path):
+    """A feature switched on mid-session is a column that later edits rely on."""
     tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
+    baseline = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
     recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
     tracks.disable_features(["area"])
-    tracks.enable_features(["area"])
+    tracks.enable_features(["circularity"])
+    UserDeleteNode(tracks, 6)
+    tracks.undo()  # adds node 6 again, with its circularity
     recorder.close()
-    assert not log.exists()
+
+    features = lines_of(log, "features")
+    assert [(f["enabled"], f["keys"]) for f in features] == [
+        (False, ["area"]),
+        (True, ["circularity"]),
+    ]
+    replay(baseline, log)
+    assert_replay_matches(baseline, tracks)
 
 
 def test_recorder_failure_does_not_break_editing(get_tracks, tmp_path, caplog):

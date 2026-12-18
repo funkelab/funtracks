@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from funtracks.actions import UpdateTrackIDs
 from funtracks.history import HistoryRecorder, read_log, replay
 from funtracks.user_actions import (
     UserAddEdge,
@@ -92,7 +93,6 @@ def test_scripted_session_replays(get_tracks, tmp_path, ndim, with_seg):
     assert types[0] == "session_start"
     assert types[-1] == "session_end"
     assert {"action", "undo", "redo"} <= set(types)
-    assert "partial" not in types
 
 
 @pytest.mark.parametrize("seed", [0, 1])
@@ -116,17 +116,9 @@ def test_replay_onto_renumbered_baseline(get_tracks, tmp_path):
     record(session, log, scripted_session)
 
     replayed = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
-    # Renumber the baseline's track ids: a permutation, as after a reload
-    key = replayed.features.tracklet_key
-    nodes = list(replayed.graph_solution.node_ids())
-    old_ids = [replayed.get_node_attr(n, key) for n in nodes]
-    mapping = {old: 100 + i for i, old in enumerate(sorted(set(old_ids)))}
-    replayed._set_nodes_attr(nodes, key, [mapping[i] for i in old_ids])
-    replayed.track_annotator.tracklet_id_to_nodes = {}
-    for node, old in zip(nodes, old_ids, strict=True):
-        replayed.track_annotator.tracklet_id_to_nodes.setdefault(mapping[old], [])
-        replayed.track_annotator.tracklet_id_to_nodes[mapping[old]].append(node)
-    replayed.track_annotator.max_tracklet_id = max(mapping.values())
+    # Renumber the baseline's tracklets (they start at these nodes), as a reload can
+    for i, start in enumerate([1, 2, 3, 6]):
+        UpdateTrackIDs(replayed, start, 100 + i)
 
     replay(replayed, log)
     assert_replay_matches(replayed, session)
