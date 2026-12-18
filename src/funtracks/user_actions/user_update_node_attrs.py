@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from warnings import warn
 
 from ..actions._base import ActionGroup
-from ..actions.update_node_attrs import UpdateNodeAttrs
+from ..actions.update_node_attrs import UpdateNodesAttrs
 
 if TYPE_CHECKING:
     from typing import Any
@@ -14,9 +15,13 @@ if TYPE_CHECKING:
 class UserUpdateNodeAttrs(ActionGroup):
     """User action for updating node attributes.
 
-    This wraps the basic UpdateNodeAttrs action and adds it to the action history
+    This wraps the basic UpdateNodesAttrs action and adds it to the action history
     for undo/redo functionality. Protected attributes (time, annotator-managed features)
     cannot be updated.
+
+    .. deprecated::
+        Use :class:`UserUpdateNodesAttrs` instead, which updates any number of nodes
+        in one action.
     """
 
     def __init__(
@@ -39,11 +44,21 @@ class UserUpdateNodeAttrs(ActionGroup):
         Raises:
             ValueError: If a protected attribute is in the given attribute mapping.
         """
+        warn(
+            "UserUpdateNodeAttrs is deprecated, use UserUpdateNodesAttrs instead.",
+            DeprecationWarning,
+            # One more than usual: ActionGroup wraps __init__ to roll back on failure
+            stacklevel=3,
+        )
         super().__init__(tracks, actions=[])
         self.tracks: Tracks  # Narrow type from base class
 
-        # Call the basic UpdateNodeAttrs action
-        self.actions.append(UpdateNodeAttrs(tracks, node, attrs))
+        # Call the basic UpdateNodesAttrs action, for the one node
+        self.actions.append(
+            UpdateNodesAttrs(
+                tracks, [node], {attr: [value] for attr, value in attrs.items()}
+            )
+        )
 
         if _top_level:
             self.tracks.action_history.add_new_action(self)
