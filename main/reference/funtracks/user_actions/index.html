@@ -4099,9 +4099,12 @@ nodes have the same predecessor, or if neither node has a predecessor.</p>
 
 
         <p>User action for updating node attributes.</p>
-<p>This wraps the basic UpdateNodeAttrs action and adds it to the action history
+<p>This wraps the basic UpdateNodesAttrs action and adds it to the action history
 for undo/redo functionality. Protected attributes (time, annotator-managed features)
 cannot be updated.</p>
+<p>.. deprecated::
+    Use :class:<code>UserUpdateNodesAttrs</code> instead, which updates any number of nodes
+    in one action.</p>
 
 
 
@@ -4261,8 +4264,8 @@ action. Defaults to True.</p>
 
 
         <p>Update attributes on multiple nodes in a single action.</p>
-<p>Wraps individual UserUpdateNodeAttrs calls so that history and refresh
-are handled once for the entire batch, rather than per-node.</p>
+<p>Applies one basic UpdateNodesAttrs, so the graph is read and written once for the
+entire batch, and history and refresh are handled once, rather than per-node.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>

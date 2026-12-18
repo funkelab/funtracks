@@ -2100,8 +2100,8 @@
 
 
         <p>Update attributes on multiple nodes in a single action.</p>
-<p>Wraps individual UserUpdateNodeAttrs calls so that history and refresh
-are handled once for the entire batch, rather than per-node.</p>
+<p>Applies one basic UpdateNodesAttrs, so the graph is read and written once for the
+entire batch, and history and refresh are handled once, rather than per-node.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>

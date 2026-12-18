@@ -2101,9 +2101,12 @@
 
 
         <p>User action for updating node attributes.</p>
-<p>This wraps the basic UpdateNodeAttrs action and adds it to the action history
+<p>This wraps the basic UpdateNodesAttrs action and adds it to the action history
 for undo/redo functionality. Protected attributes (time, annotator-managed features)
 cannot be updated.</p>
+<p>.. deprecated::
+    Use :class:<code>UserUpdateNodesAttrs</code> instead, which updates any number of nodes
+    in one action.</p>
 
 
 

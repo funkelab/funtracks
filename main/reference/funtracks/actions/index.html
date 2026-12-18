@@ -2198,23 +2198,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label=" UpdateNodeAttrs">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#funtracks.actions.UpdateNodeAttrs.inverse" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;inverse
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2231,6 +2214,34 @@
         
           <li class="md-nav__item">
   <a href="#funtracks.actions.UpdateNodeSeg.inverse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;inverse
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#funtracks.actions.UpdateNodesAttrs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;UpdateNodesAttrs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label=" UpdateNodesAttrs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#funtracks.actions.UpdateNodesAttrs.inverse" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;inverse
@@ -3553,13 +3564,14 @@ flags inconsistent with <code>graph_solution</code> — always go through the us
 
     <div class="doc doc-contents ">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="            BasicAction (funtracks.actions._base.BasicAction)" href="#funtracks.actions.BasicAction">BasicAction</a></code></p>
+              Bases: <code><a class="autorefs autorefs-internal" title="            UpdateNodesAttrs (funtracks.actions.update_node_attrs.UpdateNodesAttrs)" href="update_node_attrs/#funtracks.actions.update_node_attrs.UpdateNodesAttrs">UpdateNodesAttrs</a></code></p>
 
 
 
-        <p>Action for user updates to node attributes. Cannot update protected
-attributes (time, area, track id), as these are controlled by internal application
-logic.</p>
+        <p>Action for user updates to the attributes of one node.</p>
+<p>.. deprecated::
+    Use :class:<code>UpdateNodesAttrs</code> instead, which updates any number of nodes in
+    one backend call.</p>
 
 
 
@@ -3615,8 +3627,8 @@ logic.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>A mapping from attribute name to list of new attribute
-values for the given nodes.</p>
+                <p>A mapping from attribute name to the new attribute
+value for the given node.</p>
               </div>
             </td>
             <td>
@@ -3669,26 +3681,6 @@ values for the given nodes.</p>
 
 
 
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="funtracks.actions.UpdateNodeAttrs.inverse" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">inverse</span>
-
-
-</h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">inverse</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">BasicAction</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Restore previous attributes</p>
-
-
-    </div>
-
-</div>
 
 
 
@@ -3848,6 +3840,169 @@ Defaults to the standard mask key.</p>
 
 
 <h3 id="funtracks.actions.UpdateNodeSeg.inverse" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">inverse</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">inverse</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">BasicAction</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Restore previous attributes</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="funtracks.actions.UpdateNodesAttrs" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">UpdateNodesAttrs</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">UpdateNodesAttrs</span><span class="p">(</span>
+    <span class="n">tracks</span><span class="p">:</span> <span class="n">Tracks</span><span class="p">,</span>
+    <span class="n">nodes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Node</span><span class="p">],</span>
+    <span class="n">attrs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]],</span>
+<span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="            BasicAction (funtracks.actions._base.BasicAction)" href="#funtracks.actions.BasicAction">BasicAction</a></code></p>
+
+
+
+        <p>Action for user updates to the attributes of many nodes in one backend call.
+Cannot update protected attributes (time, area, track id), as these are controlled
+by internal application logic.</p>
+
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>tracks</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="funtracks.data_model.Tracks" href="../../../features/#funtracks.data_model.Tracks">Tracks</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The tracks to update the node attributes for</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>nodes</code>
+            </td>
+            <td>
+                  <code><span title="list">list</span>[<span title="funtracks.data_model.tracks.Node">Node</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The nodes to update the attributes for</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>attrs</code>
+            </td>
+            <td>
+                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="list">list</span>[<span title="typing.Any">Any</span>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A mapping from attribute name to the new
+attribute values, one per node, in the same order as nodes.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a protected attribute is in the given attribute mapping.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="funtracks.actions.UpdateNodesAttrs.inverse" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">inverse</span>
 
 
