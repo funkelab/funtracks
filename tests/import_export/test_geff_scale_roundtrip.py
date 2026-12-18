@@ -247,3 +247,32 @@ def test_subgroup_export_is_still_marked_as_funtracks(get_tracks, tmp_path):
     loaded = import_from_geff(geff_path)
     loaded_pos = loaded.graph_solution.node_attrs(attr_keys=["pos"])["pos"].to_list()
     np.testing.assert_allclose(sorted(loaded_pos), sorted(orig_pos))
+
+
+@pytest.mark.parametrize(
+    ("stored_scale", "expected"),
+    [
+        ([0.25, 0.5], [1.0, 0.25, 0.5]),  # tracksdata convention: spatial-only
+        ([5.0, 0.25, 0.5], [1.0, 0.25, 0.5]),  # non-conforming: time first
+    ],
+)
+def test_metadata_scale_with_or_without_time_entry(stored_scale, expected):
+    """Some writers store the tracksdata ``scale`` with the time axis first.
+    Tracks keeps no time scale, so that entry is dropped instead of producing a
+    scale one entry too long."""
+    store, _ = create_mock_geff(
+        node_id_dtype="uint",
+        node_axis_dtypes={"position": "float64", "time": "int64"},
+        directed=True,
+        num_nodes=5,
+        num_edges=2,
+        include_t=True,
+        include_z=False,
+        include_y=True,
+        include_x=True,
+    )
+    meta = GeffMetadata.read(store)
+    meta.extra = {**(meta.extra or {}), "tracksdata": {"scale": stored_scale}}
+    meta.write(store)
+
+    assert import_from_geff(store).scale == expected
