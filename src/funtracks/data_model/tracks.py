@@ -187,6 +187,14 @@ class Tracks:
                         stacklevel=2,
                     )
             if seg_shape is not None:
+                # Render as uint32 when the ids fit: tracksdata defaults to the int64
+                # of the node_id column, at twice the memory per frame. AddNode widens
+                # it to int64 for an id that does not fit.
+                node_ids = self.graph_solution.node_ids()
+                fits_uint32 = (
+                    min(node_ids, default=0) >= 0
+                    and max(node_ids, default=0) <= np.iinfo(np.uint32).max
+                )
                 try:
                     # Render the segmentation from the solution view so soft-deleted
                     # nodes drop out of the array, mirroring the user-visible graph.
@@ -195,6 +203,7 @@ class Tracks:
                         shape=seg_shape,
                         attr_key="node_id",
                         offset=0,
+                        dtype=np.dtype(np.uint32) if fits_uint32 else None,
                     )
                     self.segmentation = array_view
                 except (ValueError, KeyError) as err:
@@ -743,6 +752,25 @@ class Tracks:
             self.refresh.emit()
             return True
         return False
+
+    def _widen_segmentation_for(self, node: Node) -> None:
+        """Replace the segmentation by an int64 one if it cannot hold the node id.
+
+        The old array cannot render that id, so whoever holds it has to take the new
+        one from ``tracks.segmentation`` (viewers do, when ``refresh`` is emitted).
+        """
+        if self.segmentation is None:
+            return
+        limits = np.iinfo(self.segmentation.dtype)
+        if limits.min <= node <= limits.max:
+            return
+        self.segmentation = GraphArrayView(
+            graph=self.graph_solution,
+            shape=self.segmentation.shape,
+            attr_key="node_id",
+            offset=0,
+            dtype=np.dtype(np.int64),
+        )
 
     def _get_new_node_ids(self, n: int) -> list[Node]:
         """Get a list of new node ids for creating new nodes.

@@ -14,6 +14,7 @@ from funtracks.actions import (
     DeleteFeature,
     DeleteNode,
     UpdateNodeAttrs,
+    UpdateNodesAttrs,
     UpdateNodeSeg,
     UpdateTrackIDs,
 )
@@ -83,14 +84,16 @@ def test_other_values_round_trip():
 
 def test_every_basic_action_is_loggable():
     """A new basic action needs to_dict, from_dict and a registry entry, or the
-    history log cannot record or replay it. UpdateTrackIDs is the one exception."""
+    history log cannot record or replay it. The exceptions: UpdateTrackIDs (not
+    logged) and the deprecated UpdateNodeAttrs (logs as its parent)."""
 
     def subclasses(cls):
         for sub in cls.__subclasses__():
             yield sub
             yield from subclasses(sub)
 
-    actions = [cls for cls in subclasses(BasicAction) if cls is not UpdateTrackIDs]
+    exceptions = {UpdateTrackIDs, UpdateNodeAttrs}
+    actions = [cls for cls in subclasses(BasicAction) if cls not in exceptions]
     for cls in actions:
         assert "to_dict" in cls.__dict__, f"{cls.__name__} has no to_dict"
         assert "from_dict" in cls.__dict__, f"{cls.__name__} has no from_dict"
@@ -127,10 +130,10 @@ ACTIONS = {
     "DeleteNode": (False, None, lambda t: DeleteNode(t, 6)),
     "AddEdge": (False, None, lambda t: AddEdge(t, (2, 6))),
     "DeleteEdge": (False, None, lambda t: DeleteEdge(t, (4, 5))),
-    "UpdateNodeAttrs": (
+    "UpdateNodesAttrs": (
         False,
         add_label_column,
-        lambda t: UpdateNodeAttrs(t, 2, {"label": "x"}),
+        lambda t: UpdateNodesAttrs(t, [2, 4], {"label": ["x", "y"]}),
     ),
     "UpdateNodeSeg": (
         True,
@@ -177,6 +180,18 @@ def test_action_round_trip(get_tracks, name, ndim):
         recompute_track_ids(tracks)
     assert compare_tracks(replayed, original) == []
     assert full_graph_state(replayed) == full_graph_state(original)
+
+
+def test_deprecated_update_node_attrs_logs_as_bulk(get_tracks):
+    tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
+    add_label_column(tracks)
+    with pytest.warns(DeprecationWarning):
+        action = UpdateNodeAttrs(tracks, 2, {"label": "x"})
+    assert action.to_dict() == {
+        "a": "UpdateNodesAttrs",
+        "nodes": [2],
+        "attrs": {"label": ["x"]},
+    }
 
 
 def test_track_ids_are_not_logged(get_tracks):

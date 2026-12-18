@@ -3,7 +3,7 @@ import polars as pl
 import pytest
 import tracksdata as td
 
-from funtracks.actions import UpdateNodeAttrs
+from funtracks.actions import UpdateNodesAttrs
 from funtracks.annotators import GraphAnnotator
 from funtracks.data_model import Tracks
 from funtracks.features import Feature, SegBbox, SegMask
@@ -288,7 +288,7 @@ def test_undo_redo(graph_2d_with_segmentation):
         "custom_label", default_value=None, dtype=pl.Object
     )
 
-    action1 = UpdateNodeAttrs(tracks, node=1, attrs={"custom_label": "test_value"})
+    action1 = UpdateNodesAttrs(tracks, nodes=[1], attrs={"custom_label": ["test_value"]})
     tracks.action_history.add_new_action(action1)
     assert tracks.get_node_attr(1, "custom_label") == "test_value"
 
@@ -310,7 +310,9 @@ def test_undo_redo(graph_2d_with_segmentation):
     tracks.graph_solution.add_node_attr_key(
         "another_label", default_value=None, dtype=pl.Object
     )
-    action2 = UpdateNodeAttrs(tracks, node=2, attrs={"another_label": "second_value"})
+    action2 = UpdateNodesAttrs(
+        tracks, nodes=[2], attrs={"another_label": ["second_value"]}
+    )
     tracks.action_history.add_new_action(action2)
     assert tracks.get_node_attr(2, "another_label") == "second_value"
 

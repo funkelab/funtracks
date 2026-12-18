@@ -1,7 +1,7 @@
 import polars as pl
 import pytest
 
-from funtracks.actions import AddFeature, DeleteFeature, UpdateNodeAttrs
+from funtracks.actions import AddFeature, DeleteFeature, UpdateNodesAttrs
 from funtracks.features import Feature
 from funtracks.user_actions import UserDeleteNode
 
@@ -40,8 +40,7 @@ def test_delete_feature_restores_values(get_tracks, ndim, with_seg):
     tracks = get_tracks(ndim=ndim, with_seg=with_seg, prefill_track_ids=True)
     feature = _group_feature()
     AddFeature(tracks, "group", feature)
-    UpdateNodeAttrs(tracks, 1, {"group": True})
-    UpdateNodeAttrs(tracks, 2, {"group": True})
+    UpdateNodesAttrs(tracks, [1, 2], {"group": [True, True]})
     # A soft-deleted node keeps its value in graph_full, and must get it back
     UserDeleteNode(tracks, 2)
     assert not tracks.graph_solution.has_node(2)
@@ -72,7 +71,7 @@ def test_delete_feature_str_values(get_tracks):
         default_value="",
     )
     AddFeature(tracks, "label", feature)
-    UpdateNodeAttrs(tracks, 3, {"label": "a"})
+    UpdateNodesAttrs(tracks, [3], {"label": ["a"]})
 
     action = DeleteFeature(tracks, "label")
     action.inverse()

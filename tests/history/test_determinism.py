@@ -15,7 +15,6 @@ from funtracks.user_actions import (
     UserMergeNodes,
     UserSetDivision,
     UserSwapPredecessors,
-    UserUpdateNodeAttrs,
     UserUpdateNodesAttrs,
     UserUpdateSegmentation,
 )
@@ -60,7 +59,7 @@ def scripted_session(tracks):
     tracks.undo()
     tracks.undo()
     tracks.redo()
-    UserUpdateNodeAttrs(tracks, 3, {"group": True})
+    UserUpdateNodesAttrs(tracks, [3], {"group": [True]})
 
     if with_seg:
         # Erase part of node 4, then paint part of 6 with 5's label

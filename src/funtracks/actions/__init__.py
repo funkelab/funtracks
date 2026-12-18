@@ -2,7 +2,7 @@ from ._base import Action, ActionGroup, BasicAction
 from .add_delete_edge import AddEdge, DeleteEdge
 from .add_delete_feature import AddFeature, DeleteFeature
 from .add_delete_node import AddNode, DeleteNode
-from .update_node_attrs import UpdateNodeAttrs
+from .update_node_attrs import UpdateNodeAttrs, UpdateNodesAttrs
 from .update_segmentation import UpdateNodeSeg
 from .update_track_id import UpdateTrackIDs
 
@@ -18,6 +18,7 @@ __all__ = [
     "DeleteNode",
     "UpdateNodeAttrs",
     "UpdateNodeSeg",
+    "UpdateNodesAttrs",
     "UpdateTrackIDs",
 ]
 

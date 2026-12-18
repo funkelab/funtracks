@@ -63,9 +63,9 @@ Replay applies the `basic` lists in order and ignores `params`.
 
 Each entry of `basic` is `{"a": "<class name>", ...}` with the action's arguments:
 `AddNode` (`node`, `attributes`), `DeleteNode` (`node`), `AddEdge` (`edge`,
-`attributes`), `DeleteEdge` (`edge`), `UpdateNodeAttrs` (`node`, `attrs`),
-`UpdateNodeSeg` (`node`, `mask`, `added`, `mask_key`), `AddFeature` (`key`, `feature`,
-`values`) and `DeleteFeature` (`key`).
+`attributes`), `DeleteEdge` (`edge`), `UpdateNodesAttrs` (`nodes`, `attrs` with one
+value per node), `UpdateNodeSeg` (`node`, `mask`, `added`, `mask_key`), `AddFeature`
+(`key`, `feature`, `values`) and `DeleteFeature` (`key`).
 
 Features that annotators compute (area, iou, ...) are left out of `attributes`: replay
 recomputes them. Values of a custom annotator's features are therefore only reproduced
