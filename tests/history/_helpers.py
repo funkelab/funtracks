@@ -27,8 +27,6 @@ from funtracks.user_actions import (
 )
 from funtracks.utils.tracksdata_utils import td_mask_to_pixels
 
-SOURCE = {"kind": "none", "path": None}
-
 
 def group_feature(name: str = "group") -> Feature:
     return Feature(

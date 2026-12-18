@@ -69,12 +69,10 @@ class HistoryRecorder:
         tracks: The tracks to record.
         path: The log file. Created (with its parent directories) when first written.
         annotator: Who is editing, written with every session.
-        source: Where the tracks came from, as ``{"kind": ..., "path": str | None}``
-            with kind ``"geff"``, ``"sql"``, ``"csv"``, ``"other"`` or ``"none"``.
+        source: The file the tracks were loaded from, if any.
         provenance_packages: Extra distributions whose version and commit to record,
             on top of funtracks and tracksdata (e.g. ``["napari-track-edit"]``).
         previous_log: The log of the session this one continues from, if any.
-        extra: Free-form information for the session header.
     """
 
     def __init__(
@@ -83,10 +81,9 @@ class HistoryRecorder:
         path: Path | str,
         *,
         annotator: str,
-        source: dict[str, Any],
+        source: Path | str | None = None,
         provenance_packages: list[str] | None = None,
         previous_log: Path | str | None = None,
-        extra: dict[str, Any] | None = None,
     ):
         self.tracks = tracks
         self.path = Path(path)
@@ -106,10 +103,9 @@ class HistoryRecorder:
             "type": "session_start",
             "annotator": annotator,
             "versions": versions,
-            "source": source,
+            "source": str(source) if source is not None else None,
             "baseline": fingerprint(tracks),
             "previous_log": str(previous_log) if previous_log is not None else None,
-            "extra": extra or {},
         }
         self._session_start_time = datetime.now().astimezone()
         tracks.action_applied.connect(self._on_action_applied)
@@ -119,7 +115,6 @@ class HistoryRecorder:
     def set_annotator(self, name: str) -> None:
         """Record that a different person continues editing from here on."""
         if self._file is None:
-            # No edits yet: the session simply starts with this annotator
             self._session_start["annotator"] = name
         else:
             self._write({"type": "annotator", "annotator": name})
@@ -151,10 +146,7 @@ class HistoryRecorder:
         ):
             signal.disconnect(slot, missing_ok=True)
         if self._file is not None:
-            try:
-                self._file.close()
-            except OSError:
-                self._fail()
+            self._file.close()
 
     @_guarded
     def _on_action_applied(self, action: BasicAction) -> None:

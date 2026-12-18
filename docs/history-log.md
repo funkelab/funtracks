@@ -11,7 +11,7 @@ recorder = HistoryRecorder(
     tracks,
     "embryo.geff.history/session.jsonl",
     annotator="alice",
-    source={"kind": "geff", "path": "embryo.geff"},
+    source="embryo.geff",
 )
 ...  # edit through user actions, undo, redo
 recorder.close()
@@ -41,9 +41,12 @@ write_to_geff(tracks, "recovered.geff")
 - **Stop early**: `until_seq=12` stops after the line with that `seq`.
 - **Baseline check**: replay raises `BaselineMismatchError` if the tracks are not the
   log's baseline. `check_baseline=False` skips the check.
-- **Database logs** (`source` kind `sql`): the database is edited in place, so it
+- **Database logs** (`source` is a `.db`): the database is edited in place, so it
   already holds the edits. Replaying onto it applies them twice; use these logs for
   auditing only.
+- **Intensity** is only reproduced if the same intensity images are set before
+  replaying: the images are not in the log. Without them, replay switches the feature
+  on but leaves its values at the default.
 
 ## What is recorded
 
@@ -71,7 +74,7 @@ Every line has `v` (format version, `1`), `t` (wall-clock time, ISO 8601) and `t
 
 | `type` | Replayed | Fields |
 |---|---|---|
-| `session_start` | baseline check | `annotator`, `versions`, `source`, `baseline`, `previous_log`, `extra` |
+| `session_start` | baseline check | `annotator`, `versions`, `source`, `baseline`, `previous_log` |
 | `action` | yes | `seq`, `name` (user action), `basic` |
 | `undo` / `redo` | yes | `seq`, `basic` |
 | `features` | yes | `seq`, `enabled`, `keys` (the computed features switched on or off), `basic` |
@@ -79,7 +82,7 @@ Every line has `v` (format version, `1`), `t` (wall-clock time, ISO 8601) and `t
 | `save` | no | `path`, `next_log` |
 | `session_end` | no | — |
 
-`source` is `{"kind", "path"}`, with kind `geff`, `sql`, `csv`, `other` or `none` (no file).
+`source` is the file the tracks were loaded from, or `null`.
 
 Replay applies the `basic` lists in order. `basic` holds the basic actions applied since
 the previous line, so it also picks up any that ran outside a user action, e.g. those of

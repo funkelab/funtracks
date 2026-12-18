@@ -2,7 +2,7 @@ import json
 import subprocess
 from importlib import metadata
 
-from funtracks.history import package_provenance
+from funtracks.history._provenance import package_provenance
 
 
 class FakeDistribution:

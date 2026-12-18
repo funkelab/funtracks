@@ -6,11 +6,11 @@ from funtracks.history import BaselineMismatchError, HistoryRecorder, read_log, 
 from funtracks.import_export import import_from_geff, write_to_geff
 from funtracks.user_actions import UserAddEdge, UserDeleteEdge, UserDeleteNode
 
-from ._helpers import SOURCE, compare_tracks
+from ._helpers import compare_tracks
 
 
 def record_edits(tracks, path):
-    recorder = HistoryRecorder(tracks, path, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, path, annotator="ann")
     UserDeleteEdge(tracks, (3, 4))
     UserAddEdge(tracks, (3, 6))
     recorder.close()
@@ -55,7 +55,7 @@ def test_next_session_replays_onto_reloaded_save(get_tracks, tmp_path):
     write_to_geff(tracks, saved)
 
     log = tmp_path / "next.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, log, annotator="ann")
     UserDeleteNode(tracks, 2)
     tracks.undo()  # revives 2: it is still in graph_full
     recorder.close()

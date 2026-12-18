@@ -27,7 +27,7 @@ class AddEdge(BasicAction):
                Annotator. Defaults to None.
         """
         super().__init__(tracks)
-        self.edge = (int(edge[0]), int(edge[1]))
+        self.edge = edge
         self.attributes = attributes if attributes is not None else {}
         self._apply()
 
@@ -108,7 +108,7 @@ class DeleteEdge(BasicAction):
             ValueError: If the edge does not exist on the graph
         """
         super().__init__(tracks)
-        self.edge = (int(edge[0]), int(edge[1]))
+        self.edge = edge
         if not self.tracks.graph_solution.has_edge(*self.edge):
             raise ValueError(f"Edge {self.edge} not in the graph, and cannot be removed")
 

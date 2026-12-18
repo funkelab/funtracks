@@ -7,7 +7,7 @@ from funtracks.exceptions import InvalidActionError
 from funtracks.history import HistoryRecorder, read_log, replay
 from funtracks.user_actions import UserAddEdge, UserDeleteEdge, UserDeleteNode
 
-from ._helpers import SOURCE, assert_replay_matches
+from ._helpers import assert_replay_matches
 
 
 def lines_of(path, *types):
@@ -17,9 +17,7 @@ def lines_of(path, *types):
 def test_session_lines(get_tracks, tmp_path):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "sub" / "log.jsonl"
-    recorder = HistoryRecorder(
-        tracks, log, annotator="ann", source=SOURCE, extra={"note": 1}
-    )
+    recorder = HistoryRecorder(tracks, log, annotator="ann", source="in.geff")
     UserDeleteEdge(tracks, (3, 4))
     tracks.undo()
     tracks.redo()
@@ -40,7 +38,7 @@ def test_session_lines(get_tracks, tmp_path):
     ]
     start, action, undo, redo = lines[:4]
     assert start["annotator"] == "ann"
-    assert start["extra"] == {"note": 1}
+    assert start["source"] == "in.geff"
     assert set(start["versions"]) >= {"funtracks", "tracksdata", "python"}
     assert action["name"] == "UserDeleteEdge"
     assert action["basic"] == [{"a": "DeleteEdge", "edge": [3, 4]}]
@@ -53,7 +51,7 @@ def test_rolled_back_action_is_logged(get_tracks, tmp_path, monkeypatch):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     baseline = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, log, annotator="ann")
 
     original = DeleteEdge.__init__
 
@@ -79,7 +77,7 @@ def test_rolled_back_action_is_logged(get_tracks, tmp_path, monkeypatch):
 def test_invalid_edit_writes_nothing(get_tracks, tmp_path):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, log, annotator="ann")
     with pytest.raises(InvalidActionError):
         UserAddEdge(tracks, (2, 5))  # 5 already has a parent
     recorder.close()
@@ -89,7 +87,7 @@ def test_invalid_edit_writes_nothing(get_tracks, tmp_path):
 def test_file_is_created_at_first_edit(get_tracks, tmp_path):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, log, annotator="ann")
     recorder.set_annotator("other")  # before any edit: goes into the header
     recorder.mark_saved(tmp_path / "out.geff", tmp_path / "next.jsonl")  # ignored
     assert not log.exists()
@@ -103,7 +101,7 @@ def test_file_is_created_at_first_edit(get_tracks, tmp_path):
 def test_error_after_commit_keeps_action_line(get_tracks, tmp_path):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, log, annotator="ann")
 
     def broken_listener(*args):
         raise RuntimeError("listener broke")
@@ -123,7 +121,7 @@ def test_error_after_commit_keeps_action_line(get_tracks, tmp_path):
 def test_unclaimed_steps_are_written_with_the_next_line(get_tracks, tmp_path):
     tracks = get_tracks(ndim=3, with_seg=False, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, log, annotator="ann")
     DeleteEdge(tracks, (1, 2))  # a basic action outside any user action
     UserDeleteEdge(tracks, (3, 4))
     recorder.close()
@@ -139,7 +137,7 @@ def test_feature_toggles_are_replayed(get_tracks, tmp_path):
     tracks = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
     baseline = get_tracks(ndim=3, with_seg=True, prefill_track_ids=True)
     log = tmp_path / "log.jsonl"
-    recorder = HistoryRecorder(tracks, log, annotator="ann", source=SOURCE)
+    recorder = HistoryRecorder(tracks, log, annotator="ann")
     tracks.disable_features(["area"])
     tracks.enable_features(["circularity"])
     UserDeleteNode(tracks, 6)
@@ -160,7 +158,7 @@ def test_recorder_failure_does_not_break_editing(get_tracks, tmp_path, caplog):
     # A file where the log's directory should be: creating the log fails
     (tmp_path / "not_a_dir").write_text("")
     recorder = HistoryRecorder(
-        tracks, tmp_path / "not_a_dir" / "log.jsonl", annotator="ann", source=SOURCE
+        tracks, tmp_path / "not_a_dir" / "log.jsonl", annotator="ann"
     )
     with caplog.at_level(logging.WARNING):
         UserDeleteEdge(tracks, (3, 4))

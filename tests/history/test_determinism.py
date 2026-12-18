@@ -21,7 +21,6 @@ from funtracks.user_actions import (
 )
 
 from ._helpers import (
-    SOURCE,
     assert_live_track_ids_match_topology,
     assert_replay_matches,
     group_feature,
@@ -34,7 +33,7 @@ from ._helpers import (
 
 
 def record(tracks, path, session):
-    recorder = HistoryRecorder(tracks, path, annotator="tester", source=SOURCE)
+    recorder = HistoryRecorder(tracks, path, annotator="tester")
     session(tracks)
     recorder.close()
     assert not recorder.failed

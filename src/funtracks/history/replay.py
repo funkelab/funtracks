@@ -16,9 +16,6 @@ from .recorder import LOG_VERSION
 if TYPE_CHECKING:
     from funtracks.data_model import Tracks
 
-# Lines whose basic actions are applied on replay
-_REPLAYED_TYPES = ("action", "undo", "redo", "features")
-
 
 class BaselineMismatchError(Exception):
     """The tracks are not the graph state the history log starts from."""
@@ -43,8 +40,6 @@ def read_log(path: Path | str) -> Iterator[dict[str, Any]]:
     with Path(path).open(encoding="utf-8") as file:
         lines = file.read().splitlines()
     for number, text in enumerate(lines, start=1):
-        if not text.strip():
-            continue
         try:
             line = json.loads(text)
         except json.JSONDecodeError as error:
@@ -107,7 +102,7 @@ def replay(
                     "The tracks are not the baseline of this history log: "
                     + "; ".join(mismatches)
                 )
-        elif line_type in _REPLAYED_TYPES:
+        elif line_type in ("action", "undo", "redo", "features"):
             for basic in line["basic"]:
                 _apply_basic(tracks, basic)
             if line_type == "features":
