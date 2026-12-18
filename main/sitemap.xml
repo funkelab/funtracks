@@ -9,6 +9,10 @@
          <lastmod>2026-12-18</lastmod>
     </url>
     <url>
+         <loc>https://funkelab.github.io/funtracks/main/history-log/</loc>
+         <lastmod>2026-12-18</lastmod>
+    </url>
+    <url>
          <loc>https://funkelab.github.io/funtracks/main/import-flow/</loc>
          <lastmod>2026-12-18</lastmod>
     </url>
@@ -34,6 +38,10 @@
     </url>
     <url>
          <loc>https://funkelab.github.io/funtracks/main/reference/funtracks/actions/add_delete_node/</loc>
+         <lastmod>2026-12-18</lastmod>
+    </url>
+    <url>
+         <loc>https://funkelab.github.io/funtracks/main/reference/funtracks/actions/serialization/</loc>
          <lastmod>2026-12-18</lastmod>
     </url>
     <url>
@@ -86,6 +94,18 @@
     </url>
     <url>
          <loc>https://funkelab.github.io/funtracks/main/reference/funtracks/features/</loc>
+         <lastmod>2026-12-18</lastmod>
+    </url>
+    <url>
+         <loc>https://funkelab.github.io/funtracks/main/reference/funtracks/history/</loc>
+         <lastmod>2026-12-18</lastmod>
+    </url>
+    <url>
+         <loc>https://funkelab.github.io/funtracks/main/reference/funtracks/history/recorder/</loc>
+         <lastmod>2026-12-18</lastmod>
+    </url>
+    <url>
+         <loc>https://funkelab.github.io/funtracks/main/reference/funtracks/history/replay/</loc>
          <lastmod>2026-12-18</lastmod>
     </url>
     <url>
